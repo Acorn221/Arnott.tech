@@ -11,7 +11,7 @@ import {
 import { UpgradeButton } from "./UpgradeButton";
 import { UPGRADES } from "./upgrades";
 
-export const Shop = () => {
+export const Shop = ({ compact = false }: { compact?: boolean }) => {
   const location = useLocation();
   const isStimulationPage = location.pathname === "/stimulation-spinner";
 
@@ -70,6 +70,16 @@ export const Shop = () => {
     }
     return true;
   });
+
+  if (compact) {
+    return (
+      <div className="flex justify-center gap-2 w-full animate-fade-in">
+        {visibleUpgrades.map((upgrade) => (
+          <UpgradeButton key={upgrade.id} upgradeId={upgrade.id} compact />
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col items-center gap-4 p-4 w-full">

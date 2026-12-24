@@ -1,5 +1,5 @@
 import { XyzTransition } from "@animxyz/react";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AiFillLinkedin } from "react-icons/ai";
 import { MdEmail } from "react-icons/md";
 import { SiGmail } from "react-icons/si";
@@ -32,6 +32,7 @@ const txt = Text.home;
 const fadeAnimation = "fade in-out delay-4 duration-24";
 
 export const Home = () => {
+  const spinnerRef = useRef<HTMLDivElement>(null);
   const [email, setEmail] = useState("/");
 
   const requestEmail = useCallback(() => {
@@ -67,7 +68,7 @@ export const Home = () => {
   return (
     <div className="h-full text-white">
       <Suspense fallback={null}>
-        <StickySpinBalance />
+        <StickySpinBalance spinnerRef={spinnerRef} />
       </Suspense>
       <XyzTransition appear xyz={`${fadeAnimation} down-2`}>
         <div className="text-5xl text-center py-5 h-[10vh] min-h-[2em] min-w-fit">
@@ -88,15 +89,20 @@ export const Home = () => {
         <div className="min-h-[5em] flex flex-col align-middle justify-center gap-4 max-w-[1280px]">
           <div className="flex-col flex gap-4 text-center">
             <div className="flex flex-col lg:flex-row gap-4">
-              <Suspense fallback={<div className="flex-1 lg:h-96 lg:min-h-full w-full min-h-[40vh] bg-zinc-800/50 rounded-xl animate-pulse" />}>
-                <FidgetSpinner className="flex-1 lg:h-96 lg:min-h-full w-full min-h-[40vh] select-none" />
-              </Suspense>
-
-              <Suspense fallback={null}>
-                <div className="w-full flex lg:hidden">
-                  <Shop />
+              <div ref={spinnerRef} className="flex-1 w-full">
+                <Suspense
+                  fallback={
+                    <div className="h-[40vh] lg:h-96 bg-zinc-800/50 rounded-xl animate-pulse" />
+                  }
+                >
+                  <FidgetSpinner className="flex flex-col w-full h-[40vh] lg:h-96 select-none" />
+                </Suspense>
+                <div className="h-16 px-4 flex items-center">
+                  <Suspense fallback={null}>
+                    <Shop compact />
+                  </Suspense>
                 </div>
-              </Suspense>
+              </div>
               <XyzTransition appear xyz={`${fadeAnimation} down-2 short-100%`}>
                 <div className="flex-1 px-5">
                   <div className="text-3xl p-2 bg-zinc-800/75 rounded-xl ">
@@ -109,12 +115,6 @@ export const Home = () => {
                 </div>
               </XyzTransition>
             </div>
-
-            <Suspense fallback={null}>
-              <div className="w-full lg:grid hidden justify-center grid-cols-2">
-                <Shop />
-              </div>
-            </Suspense>
 
             <div className="text-3xl p-2 bg-zinc-800/75 rounded-xl">
               {txt.projects.title}

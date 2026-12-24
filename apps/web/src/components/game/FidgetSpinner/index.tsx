@@ -40,6 +40,12 @@ declare global {
   }
 }
 
+const TRANSPORT_LABELS = {
+  mixed: "WebRTC + WebSocket",
+  webrtc: "WebRTC",
+  websocket: "WebSocket",
+};
+
 /** Welcome spin velocity (radians/second) */
 const WELCOME_SPIN_VELOCITY = 8;
 /** Minimum time between welcome spins (ms) - short to allow rapid peer joins */
@@ -421,29 +427,25 @@ export const FidgetSpinner = ({
   return (
     <div {...props}>
       {!hideStatusBar && (
-        <div className="flex w-full justify-center align-middle gap-4 items-center">
-          <div className="m-auto flex items-center gap-4">
-            <span>Spins: {spinCount}</span>
-            {isConnected && (
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-green-500" />
-                Synced
-                {peerInfo.total > 0 && (
-                  <>
-                    {" - "}
-                    {peerInfo.total} other{peerInfo.total !== 1 ? "s" : ""}
-                    {peerInfo.remoteTransport === "mixed" && (
-                      <> - WebRTC + WebSocket</>
-                    )}
-                    {peerInfo.remoteTransport === "webrtc" && <> - WebRTC</>}
-                    {peerInfo.remoteTransport === "websocket" && (
-                      <> - WebSocket</>
-                    )}
-                  </>
-                )}
-              </span>
-            )}
-          </div>
+        <div className="grid grid-cols-2 gap-4 w-full h-8 items-center text-sm">
+          <span className="text-right tabular-nums">
+            Spins: {spinCount.toLocaleString()}
+          </span>
+          {isConnected && (
+            <span
+              className="flex items-center gap-1.5 text-left text-zinc-300 animate-fade-in"
+              title={
+                peerInfo.remoteTransport
+                  ? TRANSPORT_LABELS[peerInfo.remoteTransport]
+                  : undefined
+              }
+            >
+              <span className="w-2 h-2 shrink-0 rounded-full bg-green-500" />
+              {peerInfo.total > 0
+                ? `Synced with ${peerInfo.total} other${peerInfo.total !== 1 ? "s" : ""}`
+                : "Synced"}
+            </span>
+          )}
         </div>
       )}
       <Canvas
