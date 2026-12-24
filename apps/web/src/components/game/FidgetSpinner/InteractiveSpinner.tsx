@@ -56,6 +56,8 @@ export type InteractiveSpinnerProps = ThreeElements["group"] & {
   onDrag?: (rotation: number, velocity: number) => void;
   /** Called when user releases the spinner */
   onRelease?: (rotation: number, velocity: number) => void;
+  /** Called every frame, returns how many people are holding and whether we lost our grip */
+  onTugFrame?: () => { holders: number; lostGrip: boolean };
   /** Whether we're synced with remote peers */
   isSynced?: boolean;
   /** Multiplier for spin velocity from upgrades */
@@ -76,6 +78,7 @@ export const InteractiveSpinner = ({
   onGrab,
   onDrag,
   onRelease,
+  onTugFrame,
   isSynced = false,
   speedMultiplier = 1,
   rgbLevel = 0,
@@ -101,8 +104,11 @@ export const InteractiveSpinner = ({
   const lastDragTime = useRef(0);
   const lastRotation = useRef(0);
   const accumulatedRotation = useRef(0);
-  const lastDragEmitTime = useRef(0);
-  const DRAG_EMIT_INTERVAL = 16; // ~60 events/sec for smooth streaming
+  // Where our cursor wants the spinner, which it only reaches if nobody else is pulling
+  const handRotation = useRef(0);
+  const previousHolders = useRef(0);
+  // Distance left to whip through after someone lets go
+  const slack = useRef(0);
   const [isXray, setIsXray] = useState(false);
 
   const getMouseAngle = (event: ThreeEvent<PointerEvent>): number => {
@@ -125,7 +131,10 @@ export const InteractiveSpinner = ({
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
 
-    if (e.buttons > 0) {
+    if (e.buttons > 0 && groupRef.current) {
+      // The spinner can be pulled out from under the cursor, so keep getting its moves
+      (e.target as Element | null)?.setPointerCapture(e.pointerId);
+      handRotation.current = groupRef.current.rotation.y;
       setDragging(true);
       hasInitializedDrag.current = true;
       previousMousePosition.current = { x: e.clientX, y: e.clientY };
@@ -134,7 +143,7 @@ export const InteractiveSpinner = ({
       angularVelocity.current = 0;
 
       // Emit grab event for CRDT (also when computeState provided for auto-spin)
-      if (groupRef.current && (isSynced || computeState)) {
+      if (isSynced || computeState) {
         onGrab?.(groupRef.current.rotation.y);
       }
     }
@@ -150,9 +159,12 @@ export const InteractiveSpinner = ({
       clientX: previousMousePosition.current.x,
       clientY: previousMousePosition.current.y,
     });
-    const deltaAngle = currentAngle - previousAngle;
+    const angle = currentAngle - previousAngle;
+    // Take the short way round when crossing from -180 to 180 degrees
+    const deltaAngle = Math.atan2(Math.sin(angle), Math.cos(angle));
 
-    groupRef.current.rotation.y -= deltaAngle;
+    handRotation.current -= deltaAngle;
+    if (!computeState) groupRef.current.rotation.y = handRotation.current;
 
     const currentTime = performance.now();
     const timeDelta = (currentTime - lastDragTime.current) / 1000;
@@ -178,11 +190,7 @@ export const InteractiveSpinner = ({
     previousMousePosition.current = { x: e.clientX, y: e.clientY };
     lastDragTime.current = currentTime;
 
-    // Stream drag events directly on pointer move for responsive sync
-    if ((isSynced || computeState) && currentTime - lastDragEmitTime.current >= DRAG_EMIT_INTERVAL) {
-      onDrag?.(groupRef.current.rotation.y, angularVelocity.current);
-      lastDragEmitTime.current = currentTime;
-    }
+    onDrag?.(handRotation.current, angularVelocity.current);
   };
 
   const emitRelease = useCallback(() => {
@@ -233,18 +241,47 @@ export const InteractiveSpinner = ({
 
     window.addEventListener("keydown", handleKeyPress);
     window.addEventListener("mouseup", handleWindowMouseUp);
+    window.addEventListener("pointercancel", handleWindowMouseUp);
     window.addEventListener("mouseleave", resetCursor);
 
     return () => {
       resetCursor();
       window.removeEventListener("keydown", handleKeyPress);
       window.removeEventListener("mouseup", handleWindowMouseUp);
+      window.removeEventListener("pointercancel", handleWindowMouseUp);
       window.removeEventListener("mouseleave", resetCursor);
     };
   }, [resetCursor]);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     if (!groupRef.current) return;
+
+    if (computeState && onTugFrame) {
+      // Repeating the drag also tells others we're still holding on
+      if (isDragging.current) {
+        onDrag?.(handRotation.current, angularVelocity.current);
+      }
+
+      const { holders, lostGrip } = onTugFrame();
+      if (lostGrip) {
+        angularVelocity.current = 0;
+        resetCursor();
+      }
+
+      if (holders > 0) {
+        const target = computeState(Date.now()).rotation;
+        if (holders < previousHolders.current) {
+          slack.current = groupRef.current.rotation.y - target;
+        }
+        slack.current *= Math.exp(-delta * 8);
+        groupRef.current.rotation.y = target + slack.current;
+        previousHolders.current = holders;
+        if (isDragging.current) return;
+      } else {
+        previousHolders.current = 0;
+        slack.current = 0;
+      }
+    }
 
     frameCount.current++;
 
@@ -259,7 +296,7 @@ export const InteractiveSpinner = ({
       const state = computeState(Date.now());
 
       // Always update rotation for smooth visuals
-      groupRef.current.rotation.y = state.rotation;
+      groupRef.current.rotation.y = state.rotation + slack.current;
       angularVelocity.current = state.velocity;
 
       // Only track spin count on update frames to reduce React updates

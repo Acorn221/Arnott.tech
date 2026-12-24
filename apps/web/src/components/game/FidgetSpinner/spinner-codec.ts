@@ -13,31 +13,19 @@ const MSG_GRAB = 0;
 const MSG_DRAG = 1;
 const MSG_RELEASE = 2;
 
-// Pre-allocate buffer for encoding (25 bytes max: type(1) + timestamp(8) + rotation(8) + velocity(8))
-const encodeBuffer = new ArrayBuffer(25);
+// type(1) + timestamp(8) + rotation(8) + velocity(8, not on grab) + player(4)
+const encodeBuffer = new ArrayBuffer(29);
 const encodeView = new DataView(encodeBuffer);
 
 /**
  * Spinner event types.
  */
-export type SpinnerEvent =
-  | {
-      type: "release";
-      timestamp: number;
-      rotation: number;
-      velocity: number;
-    }
-  | {
-      type: "grab";
-      timestamp: number;
-      rotation: number;
-    }
-  | {
-      type: "drag";
-      timestamp: number;
-      rotation: number;
-      velocity: number;
-    };
+export type SpinnerEvent = {
+  timestamp: number;
+  rotation: number;
+  /** Who sent it. Relayed messages lose their sender, so it travels in the event */
+  player: number;
+} & ({ type: "grab" } | { type: "drag" | "release"; velocity: number });
 
 /**
  * Spinner state at a point in time.
@@ -52,24 +40,19 @@ export interface SpinnerState {
  * Returns a slice copy for safe async sending.
  */
 export function encodeSpinnerEvent(event: SpinnerEvent): ArrayBuffer {
+  encodeView.setFloat64(1, event.timestamp, true);
+  encodeView.setFloat64(9, event.rotation, true);
+
   if (event.type === "grab") {
     encodeView.setUint8(0, MSG_GRAB);
-    encodeView.setFloat64(1, event.timestamp, true);
-    encodeView.setFloat64(9, event.rotation, true);
-    return encodeBuffer.slice(0, 17);
-  } else if (event.type === "drag") {
-    encodeView.setUint8(0, MSG_DRAG);
-    encodeView.setFloat64(1, event.timestamp, true);
-    encodeView.setFloat64(9, event.rotation, true);
-    encodeView.setFloat64(17, event.velocity, true);
-    return encodeBuffer.slice(0, 25);
-  } else {
-    encodeView.setUint8(0, MSG_RELEASE);
-    encodeView.setFloat64(1, event.timestamp, true);
-    encodeView.setFloat64(9, event.rotation, true);
-    encodeView.setFloat64(17, event.velocity, true);
-    return encodeBuffer.slice(0, 25);
+    encodeView.setUint32(17, event.player, true);
+    return encodeBuffer.slice(0, 21);
   }
+
+  encodeView.setUint8(0, event.type === "drag" ? MSG_DRAG : MSG_RELEASE);
+  encodeView.setFloat64(17, event.velocity, true);
+  encodeView.setUint32(25, event.player, true);
+  return encodeBuffer.slice(0, 29);
 }
 
 /**
@@ -81,14 +64,21 @@ export function decodeSpinnerEvent(buffer: ArrayBuffer): SpinnerEvent | null {
   const timestamp = view.getFloat64(1, true);
   const rotation = view.getFloat64(9, true);
 
+  // Tabs still running an older build don't send a player
+  const playerAt = (offset: number) =>
+    view.byteLength >= offset + 4 ? view.getUint32(offset, true) : 0;
+
   if (type === MSG_GRAB) {
-    return { type: "grab", timestamp, rotation };
-  } else if (type === MSG_DRAG) {
-    const velocity = view.getFloat64(17, true);
-    return { type: "drag", timestamp, rotation, velocity };
-  } else if (type === MSG_RELEASE) {
-    const velocity = view.getFloat64(17, true);
-    return { type: "release", timestamp, rotation, velocity };
+    return { type: "grab", timestamp, rotation, player: playerAt(17) };
+  }
+  if (type === MSG_DRAG || type === MSG_RELEASE) {
+    return {
+      type: type === MSG_DRAG ? "drag" : "release",
+      timestamp,
+      rotation,
+      velocity: view.getFloat64(17, true),
+      player: playerAt(25),
+    };
   }
   return null;
 }

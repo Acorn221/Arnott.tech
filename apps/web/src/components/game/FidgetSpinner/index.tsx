@@ -30,6 +30,7 @@ import {
   type SpinnerState,
   spinnerStateComputer,
 } from "./spinner-codec";
+import { TugOfWar } from "./tug-of-war";
 
 // Test instrumentation
 declare global {
@@ -44,6 +45,20 @@ const TRANSPORT_LABELS = {
   mixed: "WebRTC + WebSocket",
   webrtc: "WebRTC",
   websocket: "WebSocket",
+};
+
+const PLAYER_ID = crypto.getRandomValues(new Uint32Array(1))[0];
+const DRAG_BROADCAST_INTERVAL_MS = 16;
+const HOLD_BROADCAST_INTERVAL_MS = 250;
+const TUG_RESULT_MS = 2000;
+
+type TugStatus = "idle" | "pulling" | "tug" | "won" | "lost";
+
+const TUG_LABELS = {
+  pulling: "Someone's pulling!",
+  tug: "Tug of war!",
+  won: "You won!",
+  lost: "You lost your grip!",
 };
 
 /** Welcome spin velocity (radians/second) */
@@ -73,6 +88,7 @@ interface SceneContentProps {
   grab: (rotation: number) => void;
   drag: (rotation: number, velocity: number) => void;
   release: (rotation: number, velocity: number) => void;
+  onTugFrame: () => { holders: number; lostGrip: boolean };
   isSynced: boolean;
   speedMultiplier: number;
   rgbLevel: number;
@@ -89,6 +105,7 @@ const SceneContent = ({
   grab,
   drag,
   release,
+  onTugFrame,
   isSynced,
   speedMultiplier,
   rgbLevel,
@@ -116,6 +133,7 @@ const SceneContent = ({
           onGrab={grab}
           onDrag={drag}
           onRelease={release}
+          onTugFrame={onTugFrame}
           isSynced={isSynced}
           speedMultiplier={speedMultiplier}
           rgbLevel={rgbLevel}
@@ -207,6 +225,19 @@ export const FidgetSpinner = ({
   // Current CRDT event (source of truth for spinner state)
   const currentEventRef = useRef<SpinnerEvent | null>(null);
 
+  const tugRef = useRef(new TugOfWar(PLAYER_ID));
+  const [tugStatus, setTugStatus] = useState<TugStatus>("idle");
+  const tugResultUntilRef = useRef(0);
+  const lastDragSentRef = useRef({ at: 0, rotation: 0 });
+
+  const computeState = useCallback((now: number): SpinnerState => {
+    const event = currentEventRef.current;
+    if (!event) return spinnerStateComputer.initialState();
+    const state = spinnerStateComputer.compute(event, now);
+    const held = tugRef.current.rotation(now);
+    return held === null ? state : { ...state, rotation: held };
+  }, []);
+
   // Ref for broadcast function (avoids circular dependency with useSyncRoom)
   const broadcastRef = useRef<((data: ArrayBuffer) => void) | null>(null);
 
@@ -218,6 +249,14 @@ export const FidgetSpinner = ({
     (_data: ArrayBuffer, _peerId: string, timeOffset: number) => {
       const event = decodeSpinnerEvent(_data);
       if (!event) return;
+
+      const now = Date.now();
+      tugRef.current.update(
+        event.player,
+        event,
+        computeState(now).rotation,
+        now,
+      );
 
       const adjustedEvent = spinnerConflictResolver.adjustTimestamp(
         event,
@@ -234,7 +273,7 @@ export const FidgetSpinner = ({
         currentEventRef.current = adjustedEvent;
       }
     },
-    [],
+    [computeState],
   );
 
   // Share current state when any peer joins (local or remote)
@@ -265,6 +304,7 @@ export const FidgetSpinner = ({
             timestamp: Date.now(),
             rotation: state.rotation, // Start from current position
             velocity: WELCOME_SPIN_VELOCITY,
+            player: PLAYER_ID,
           };
           currentEventRef.current = eventToSend;
         }
@@ -275,6 +315,7 @@ export const FidgetSpinner = ({
           timestamp: Date.now(),
           rotation: 0,
           velocity: WELCOME_SPIN_VELOCITY,
+          player: PLAYER_ID,
         };
         currentEventRef.current = eventToSend;
       }
@@ -300,25 +341,23 @@ export const FidgetSpinner = ({
 
   // Emit CRDT events to all peers (binary encoded)
   const handleEventEmit = useCallback(
-    (event: SpinnerEvent) => {
+    (event: SpinnerEvent, shouldBroadcast = true) => {
+      const now = Date.now();
+      tugRef.current.update(
+        PLAYER_ID,
+        event,
+        computeState(now).rotation,
+        now,
+      );
       currentEventRef.current = event;
 
       // Broadcast to all peers (transport manager handles local tabs + remote)
-      if (isConnected) {
+      if (isConnected && shouldBroadcast) {
         broadcast(encodeSpinnerEvent(event));
       }
     },
-    [isConnected, broadcast],
+    [isConnected, broadcast, computeState],
   );
-
-  // Compute state from current event
-  const computeState = useCallback((now: number) => {
-    const event = currentEventRef.current;
-    if (!event) {
-      return spinnerStateComputer.initialState();
-    }
-    return spinnerStateComputer.compute(event, now);
-  }, []);
 
   // CRDT action methods
   const grab = useCallback(
@@ -327,6 +366,7 @@ export const FidgetSpinner = ({
         type: "grab",
         timestamp: Date.now(),
         rotation,
+        player: PLAYER_ID,
       });
     },
     [handleEventEmit],
@@ -334,12 +374,19 @@ export const FidgetSpinner = ({
 
   const drag = useCallback(
     (rotation: number, velocity: number) => {
-      handleEventEmit({
-        type: "drag",
-        timestamp: Date.now(),
-        rotation,
-        velocity,
-      });
+      const now = Date.now();
+      const last = lastDragSentRef.current;
+      const interval =
+        rotation === last.rotation
+          ? HOLD_BROADCAST_INTERVAL_MS
+          : DRAG_BROADCAST_INTERVAL_MS;
+      const shouldBroadcast = now - last.at >= interval;
+      if (shouldBroadcast) lastDragSentRef.current = { at: now, rotation };
+
+      handleEventEmit(
+        { type: "drag", timestamp: now, rotation, velocity, player: PLAYER_ID },
+        shouldBroadcast,
+      );
     },
     [handleEventEmit],
   );
@@ -353,6 +400,7 @@ export const FidgetSpinner = ({
         timestamp: Date.now(),
         rotation,
         velocity,
+        player: PLAYER_ID,
       });
     },
     [handleEventEmit],
@@ -366,10 +414,28 @@ export const FidgetSpinner = ({
         timestamp: Date.now(),
         rotation,
         velocity,
+        player: PLAYER_ID,
       });
     },
     [handleEventEmit],
   );
+
+  const onTugFrame = useCallback(() => {
+    const now = Date.now();
+    const holders = tugRef.current.holders(now);
+    const result = tugRef.current.takeResult(now);
+
+    if (result) {
+      tugResultUntilRef.current = now + TUG_RESULT_MS;
+      setTugStatus(result);
+    } else if (now > tugResultUntilRef.current) {
+      const isHolding = holders.includes(PLAYER_ID);
+      const others = holders.length - (isHolding ? 1 : 0);
+      setTugStatus(others === 0 ? "idle" : isHolding ? "tug" : "pulling");
+    }
+
+    return { holders: holders.length, lostGrip: result === "lost" };
+  }, []);
 
   const isSynced = connectionState === "connected";
 
@@ -409,9 +475,7 @@ export const FidgetSpinner = ({
   useEffect(() => {
     if (typeof window !== "undefined") {
       window.__spinner_get_state__ = () => {
-        const event = currentEventRef.current;
-        if (!event) return spinnerStateComputer.initialState();
-        return spinnerStateComputer.compute(event, Date.now());
+        return computeState(Date.now());
       };
       window.__spinner_event__ = currentEventRef.current;
     }
@@ -422,7 +486,7 @@ export const FidgetSpinner = ({
         delete window.__spinner_get_state__;
       }
     };
-  }, []);
+  }, [computeState]);
 
   return (
     <div {...props}>
@@ -441,7 +505,9 @@ export const FidgetSpinner = ({
               }
             >
               <span className="w-2 h-2 shrink-0 rounded-full bg-green-500" />
-              {peerInfo.total > 0
+              {tugStatus !== "idle"
+                ? TUG_LABELS[tugStatus]
+                : peerInfo.total > 0
                 ? `Synced with ${peerInfo.total} other${peerInfo.total !== 1 ? "s" : ""}`
                 : "Synced"}
             </span>
@@ -466,6 +532,7 @@ export const FidgetSpinner = ({
           grab={grab}
           drag={drag}
           release={release}
+          onTugFrame={onTugFrame}
           isSynced={isSynced}
           speedMultiplier={speedMultiplier}
           rgbLevel={rgbLevel}
