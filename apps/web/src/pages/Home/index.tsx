@@ -3,12 +3,10 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { AiFillLinkedin } from "react-icons/ai";
 import { MdEmail } from "react-icons/md";
 import { SiGmail } from "react-icons/si";
-import { Link } from "react-router";
 
 import { LINKEDIN_URL } from "@/misc/links";
 import { StyledToolTip } from "@/misc/StyledComponents/StyledToolTip";
 import { Text } from "@/misc/Text";
-import { PostGrid } from "@/pages/Blog/PostGrid";
 
 import { Carousel } from "./Carousel";
 import { IconSlide } from "./Carousel/Slides/IconSlide";
@@ -117,18 +115,6 @@ export const Home = () => {
                 <Shop />
               </div>
             </Suspense>
-
-            <div className="text-3xl p-2 bg-zinc-800/75 rounded-xl">
-              {txt.blog.title}
-              <div className="bg-white p-[2px] rounded-full mt-1" />
-            </div>
-            <PostGrid limit={6} />
-            <Link
-              to="/blog"
-              className="text-xl p-3 bg-zinc-800/75 hover:bg-zinc-700/75 rounded-xl transition-colors"
-            >
-              {txt.blog.allPosts}
-            </Link>
 
             <div className="text-3xl p-2 bg-zinc-800/75 rounded-xl">
               {txt.projects.title}

@@ -14,7 +14,6 @@ export type TextType = {
     };
     blog: {
       title: string;
-      allPosts: string;
     };
     projects: {
       title: string;
@@ -83,7 +82,6 @@ export const Text: TextType = {
     },
     blog: {
       title: "Things I've hacked and written about.",
-      allPosts: "Read all my posts",
     },
     projects: {
       title: "Here are some of my projects.",
