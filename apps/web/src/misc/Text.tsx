@@ -76,7 +76,7 @@ export const Text: TextType = {
     intro: {
       title: "About Me",
       text:
-        "I'm the founder of AmIBeingPwned " +
+        "I'm the founder of Bay Area Labs. " +
         "I like doing everything to push startups forward, " +
         "with a focus on cybersecurity, along with a variety of machine learning and cryptography based projects",
     },
