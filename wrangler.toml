@@ -1,19 +1,24 @@
-name = "j4a-portfolio"
+name = "a-rno-tt-portfolio"
 compatibility_date = "2025-01-31"
 compatibility_flags = ["nodejs_compat"]
 
 main = "packages/worker/src/index.ts"
 workers_dev = true
+# Keep variables set in the Cloudflare dashboard
+keep_vars = true
 
 # Cloudflare Pages serves the rest of a.rno.tt
-routes = [{ pattern = "a.rno.tt/api/*", zone_name = "rno.tt" }]
+routes = [
+  { pattern = "a.rno.tt/api/trpc/*", zone_name = "rno.tt" },
+  { pattern = "a.rno.tt/api/signal/*", zone_name = "rno.tt" },
+]
 assets = { directory = "apps/web/dist", binding = "ASSETS", not_found_handling = "single-page-application" }
 
 # Durable Object for WebSocket signaling
 [[durable_objects.bindings]]
 name = "SIGNALING_ROOM"
-class_name = "SpinnerRoom"
+class_name = "SignalingRoom"
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["SpinnerRoom"]
+new_sqlite_classes = ["SignalingRoom"]
