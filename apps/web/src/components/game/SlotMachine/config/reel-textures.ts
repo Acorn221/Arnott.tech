@@ -109,9 +109,6 @@ export const initializeTexturePool = async (): Promise<void> => {
   });
 };
 
-/** Check if texture pool is initialized */
-export const isTexturePoolInitialized = (): boolean => texturePoolInitialized;
-
 /** Get pre-rendered texture for a technology */
 const getPrerenderedTexture = (
   tech: Technology,
@@ -354,12 +351,6 @@ export const shuffleReel = (manager: ReelTextureManager) => {
   });
 };
 
-/** Get the technology at a specific face index */
-export const getTechAtFace = (
-  manager: ReelTextureManager,
-  faceIndex: number,
-): Technology => manager.currentTechs[faceIndex % FACES_PER_REEL];
-
 /**
  * Detect which face is at front by checking world Z positions.
  */
@@ -407,12 +398,4 @@ export const getHiddenFaces = (angle: number): number[] => {
   }
 
   return hidden;
-};
-
-/** Get face material by index */
-export const getFaceMaterial = (
-  manager: ReelTextureManager,
-  faceIndex: number,
-): THREE.MeshStandardMaterial | null => {
-  return manager.faces[faceIndex]?.material ?? null;
 };

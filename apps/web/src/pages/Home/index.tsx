@@ -1,18 +1,18 @@
 import { XyzTransition } from "@animxyz/react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import ReactGA from "react-ga4";
 import { AiFillLinkedin } from "react-icons/ai";
 import { MdEmail } from "react-icons/md";
 import { SiGmail } from "react-icons/si";
+import { Link } from "react-router";
 
+import { LINKEDIN_URL } from "@/misc/links";
 import { StyledToolTip } from "@/misc/StyledComponents/StyledToolTip";
 import { Text } from "@/misc/Text";
+import { PostGrid } from "@/pages/Blog/PostGrid";
 
 import { Carousel } from "./Carousel";
-import { Backend } from "./Carousel/Slides/Backend";
-import { DevTools } from "./Carousel/Slides/DevTools";
-import { Frontend } from "./Carousel/Slides/Frontend";
-import { OtherPrograms } from "./Carousel/Slides/OtherPrograms";
+import { IconSlide } from "./Carousel/Slides/IconSlide";
+import { slides } from "./Carousel/Slides/slides";
 import { Projects } from "./Projects";
 import { getEmail } from "./util/misc";
 
@@ -33,8 +33,6 @@ const txt = Text.home;
 
 const fadeAnimation = "fade in-out delay-4 duration-24";
 
-const slides = [Frontend, Backend, DevTools, OtherPrograms];
-
 export const Home = () => {
   const [email, setEmail] = useState("/");
 
@@ -45,13 +43,6 @@ export const Home = () => {
   }, []);
 
   useEffect(() => {
-    ReactGA.initialize("G-WW6JYGLDCW");
-    ReactGA.send({
-      hitType: "pageview",
-      page: window.location.pathname,
-      title: document.title,
-    });
-
     requestEmail();
   });
 
@@ -64,32 +55,14 @@ export const Home = () => {
   );
 
   const handleGmailLinkClick = useCallback(() => {
-    ReactGA.send({
-      category: "UrlClick",
-      action: "gmail-click",
-      page: window.location.pathname,
-      title: document.title,
-    });
     window.open(getGmailLink());
   }, [getGmailLink]);
 
   const handleLinkedInLinkClick = useCallback(() => {
-    ReactGA.send({
-      category: "UrlClick",
-      action: "linkedin-click",
-      page: window.location.pathname,
-      title: document.title,
-    });
-    window.open("https://www.linkedin.com/in/james-arnott-341705143/");
+    window.open(LINKEDIN_URL);
   }, []);
 
   const handleEmailLinkClick = useCallback(() => {
-    ReactGA.send({
-      category: "UrlClick",
-      action: "email-click",
-      page: window.location.pathname,
-      title: document.title,
-    });
     window.open(`mailto:${requestEmail()}`);
   }, [requestEmail]);
 
@@ -106,15 +79,14 @@ export const Home = () => {
       <XyzTransition appear xyz={`${fadeAnimation} up-2`}>
         <div>
           <Carousel className="h-[35vh] min-h-[5em]">
-            {slides.map((Slide, index) => (
-              <Slide index={index} />
+            {slides.map((slide, index) => (
+              <IconSlide key={slide.className} index={index} {...slide} />
             ))}
           </Carousel>
         </div>
       </XyzTransition>
 
       <div className="flex justify-center">
-        {/* <XyzTransition appear xyz={`${fadeAnimation} down-2 short-100%`}> */}
         <div className="min-h-[5em] flex flex-col align-middle justify-center gap-4 max-w-[1280px]">
           <div className="flex-col flex gap-4 text-center">
             <div className="flex flex-col lg:flex-row gap-4">
@@ -145,6 +117,18 @@ export const Home = () => {
                 <Shop />
               </div>
             </Suspense>
+
+            <div className="text-3xl p-2 bg-zinc-800/75 rounded-xl">
+              {txt.blog.title}
+              <div className="bg-white p-[2px] rounded-full mt-1" />
+            </div>
+            <PostGrid limit={6} />
+            <Link
+              to="/blog"
+              className="text-xl p-3 bg-zinc-800/75 hover:bg-zinc-700/75 rounded-xl transition-colors"
+            >
+              {txt.blog.allPosts}
+            </Link>
 
             <div className="text-3xl p-2 bg-zinc-800/75 rounded-xl">
               {txt.projects.title}
@@ -209,7 +193,6 @@ export const Home = () => {
             </div>
           </div>
         </div>
-        {/* </XyzTransition> */}
       </div>
     </div>
   );

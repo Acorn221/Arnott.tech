@@ -1,11 +1,10 @@
 {
   "extends": "@arnott/typescript-config/react.json",
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["./src/*"]
     },
-    "types": ["@webgpu/types", "vite/client"]
+    "types": ["vite/client"]
   },
   "include": ["src", "index.d.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]

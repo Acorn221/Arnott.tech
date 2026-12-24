@@ -1,7 +1,6 @@
 import { XyzTransition } from "@animxyz/react";
 import { createLogger } from "@arnott/logger";
-import { useEffect, useState } from "react";
-import ReactGA from "react-ga4";
+import { Fragment, useEffect, useState } from "react";
 import { AiFillChrome,AiFillGithub } from "react-icons/ai";
 import { BiLinkExternal } from "react-icons/bi";
 import { GiArchiveResearch } from "react-icons/gi";
@@ -10,18 +9,11 @@ import { ImFirefox } from "react-icons/im";
 import { TechStackSlotMachine } from "@/components/game/SlotMachine";
 import { Text } from "@/misc/Text";
 
-import { CrashProjectCard } from "../CrashMyPc/ProjectCard";
-
 const log = createLogger("ui:projects");
 
 const txt = Text.home.projects;
 
 const openLink = (link: string) => {
-  ReactGA.send({
-    category: "UrlClick",
-    action: "project-link",
-    url: link,
-  });
   window.open(link, "_blank");
 };
 
@@ -29,20 +21,15 @@ export const Projects = () => {
   const [referrerSource, setReferrerSource] = useState<string | null>(null);
 
   useEffect(() => {
-    // Get the referrer source from document.referrer
     if (document.referrer) {
       try {
-        const url = new URL(document.referrer);
-        const hostname = url.hostname.toLowerCase();
-        // Set referrer source to hostname
-        setReferrerSource(hostname);
+        setReferrerSource(new URL(document.referrer).hostname.toLowerCase());
       } catch (e) {
         log.warn("Failed to parse referrer URL", { referrer: document.referrer, error: e });
       }
     }
   }, []);
 
-  // Filter projects based on referrer source
   const filteredProjects = txt.arr.filter((project) => {
     if (!project.hideFromSource || !referrerSource) {
       return true;
@@ -50,12 +37,8 @@ export const Projects = () => {
     return !project.hideFromSource.includes(referrerSource);
   });
 
-  // Render a single project card
-  const renderProjectCard = (
-    project: (typeof filteredProjects)[0],
-    i: number,
-  ) => (
-    <div className="flex flex-col bg-zinc-800/75 rounded-2xl" key={i}>
+  const renderProjectCard = (project: (typeof filteredProjects)[0]) => (
+    <div className="flex flex-col bg-zinc-800/75 rounded-2xl">
       {project.photo && (
         <XyzTransition appear xyz="fade in-out delay-8">
           <img
@@ -108,39 +91,19 @@ export const Projects = () => {
     </div>
   );
 
-  // Slot machine - no background, just the 3D element
-  const SlotMachineCard = () => (
-    <TechStackSlotMachine
-      key="slot-machine"
-      className="w-full h-full min-h-[400px]"
-    />
+  const slotMachine = (
+    <TechStackSlotMachine className="w-full h-full min-h-[400px]" />
   );
-
-  // Crash button card
-  const CrashCard = () => <CrashProjectCard key="crash-button" />;
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {filteredProjects.map((project, i) => {
-        // Insert slot machine and crash card before DeathMail (index 1)
-        if (i === 1) {
-          return (
-            <>
-              <SlotMachineCard />
-              <CrashCard />
-              {renderProjectCard(project, i)}
-            </>
-          );
-        }
-        return renderProjectCard(project, i);
-      })}
-      {/* If only 1 project, still show slot machine and crash card */}
-      {filteredProjects.length === 1 && (
-        <>
-          <SlotMachineCard />
-          <CrashCard />
-        </>
-      )}
+      {filteredProjects.map((project, i) => (
+        <Fragment key={project.title}>
+          {i === 1 && slotMachine}
+          {renderProjectCard(project)}
+        </Fragment>
+      ))}
+      {filteredProjects.length === 1 && slotMachine}
     </div>
   );
 };

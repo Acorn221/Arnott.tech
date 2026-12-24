@@ -213,7 +213,7 @@ export const SlotMachineModel = () => {
     });
 
     if (existingPivot) {
-      handlePivotRef.current = existingPivot as THREE.Group;
+      handlePivotRef.current = existingPivot;
       setHandlePivot(existingPivot);
       return;
     }

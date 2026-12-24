@@ -17,12 +17,12 @@
     "format:write": "prettier --write \"**/*.{ts,tsx,js,jsx,css,md,json}\" --cache --ignore-path .gitignore"
   },
   "devDependencies": {
-    "prettier": "^3.7.4",
-    "turbo": "^2.4.4",
-    "wrangler": "^3.105.1"
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.17",
+    "wrangler": "^4.177.0"
   },
   "packageManager": "pnpm@9.15.4",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.22.0"
   }
 }

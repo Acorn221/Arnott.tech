@@ -10,7 +10,7 @@ export const StickySpinBalance = () => {
   const isNegative = spinCount < 0;
 
   return (
-    <div className={`fixed top-0 left-0 right-0 md:top-4 md:left-auto md:right-4 md:w-auto z-50 backdrop-blur-sm px-4 py-3 md:px-8 md:py-4 md:rounded-lg shadow-lg border-b md:border ${
+    <div className={`fixed top-14 left-0 right-0 md:top-[4.5rem] md:left-auto md:right-4 md:w-auto z-30 backdrop-blur-sm px-4 py-3 md:px-8 md:py-4 md:rounded-lg shadow-lg border-b md:border ${
       isNegative
         ? "bg-gradient-to-r from-red-900/95 to-red-950/95 border-red-500/50"
         : "bg-gradient-to-r from-zinc-800/95 to-zinc-900/95 border-zinc-600/50"

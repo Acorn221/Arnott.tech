@@ -97,7 +97,7 @@ export function decodeSpinnerEvent(buffer: ArrayBuffer): SpinnerEvent | null {
  * Deterministically compute spinner state from a release event.
  * Uses fixed timestep to ensure identical results across clients.
  */
-export function computeStateFromRelease(
+function computeStateFromRelease(
   event: { rotation: number; velocity: number; timestamp: number },
   now: number
 ): SpinnerState {

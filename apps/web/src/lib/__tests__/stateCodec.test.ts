@@ -134,6 +134,8 @@ describe("stateCodec", () => {
         autoSpin: 8,
         theoMode: 3,
         ftxMode: 1,
+        vcMode: 1,
+        finalPrize: 1,
       };
 
       const encoded = encodeGameState(100000, upgrades);
@@ -151,6 +153,8 @@ describe("stateCodec", () => {
         autoSpin: 0,
         theoMode: 0,
         ftxMode: 0,
+        vcMode: 0,
+        finalPrize: 0,
       };
 
       const encoded = encodeGameState(1, upgrades);

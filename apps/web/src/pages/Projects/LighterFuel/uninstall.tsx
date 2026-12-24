@@ -1,18 +1,6 @@
-import { useEffect } from "react";
-
 import LighterFuelLogo from "@/pages/Home/Projects/assets/LighterFuel512.png";
 
-import { AnalyticsEvent } from "./GA";
-
 export const LighterfuelUninstall = () => {
-  useEffect(() => {
-    void AnalyticsEvent([
-      {
-        name: "uninstall",
-      },
-    ]);
-  });
-
   return (
     <div className="min-h-screen w-screen bg-slate-900 flex justify-center align-middle">
       <div className="m-auto flex flex-col p-4 gap-4 bg-neutral-300">

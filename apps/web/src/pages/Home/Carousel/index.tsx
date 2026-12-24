@@ -2,14 +2,14 @@ import "./carousel.css";
 import "keen-slider/keen-slider.min.css";
 
 import { useKeenSlider } from "keen-slider/react";
-import React, { createContext,useEffect, useState } from "react";
+import { createContext, type ReactNode, useEffect, useState } from "react";
 
 import { Arrow } from "./Arrow";
 
-const CarouselContext = createContext(0);
+export const CarouselContext = createContext(0);
 
 export interface CarouselProps {
-  children: React.ReactNode;
+  children: ReactNode;
   className?: string;
   slideContainerClass?: string;
 }
@@ -105,5 +105,3 @@ export const Carousel = ({
     </div>
   );
 };
-
-export { CarouselContext };

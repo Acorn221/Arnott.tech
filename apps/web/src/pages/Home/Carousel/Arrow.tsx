@@ -1,9 +1,10 @@
-export const Arrow = (props: {
+export const Arrow = ({
+  left = false,
+  onClick,
+}: {
   left?: boolean;
   onClick: (e: React.MouseEvent<HTMLDivElement>) => void | Promise<void>;
 }) => {
-  const { left, onClick } = props;
-
   return (
     <div
       onClick={onClick}
@@ -24,8 +25,4 @@ export const Arrow = (props: {
       </div>
     </div>
   );
-};
-
-Arrow.defaultProps = {
-  left: false,
 };

@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 
 import { generateContinueUrl } from "@/lib/stateCodec";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";

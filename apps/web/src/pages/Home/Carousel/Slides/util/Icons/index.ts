@@ -1,4 +1,4 @@
-import AWSIcon from "devicon/icons/amazonwebservices/amazonwebservices-plain-wordmark.svg";
+import AWSIcon from "devicon/icons/amazonwebservices/amazonwebservices-plain.svg";
 import ChromeIcon from "devicon/icons/chrome/chrome-plain.svg";
 import GitIcon from "devicon/icons/git/git-original.svg";
 import GoIcon from "devicon/icons/go/go-original-wordmark.svg";

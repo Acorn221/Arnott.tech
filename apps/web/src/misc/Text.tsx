@@ -12,6 +12,10 @@ export type TextType = {
       title: string;
       text: string;
     };
+    blog: {
+      title: string;
+      allPosts: string;
+    };
     projects: {
       title: string;
       arr: {
@@ -76,6 +80,10 @@ export const Text: TextType = {
         "I'm the founder of AmIBeingPwned " +
         "I like doing everything to push startups forward, " +
         "with a focus on cybersecurity, along with a variety of machine learning and cryptography based projects",
+    },
+    blog: {
+      title: "Things I've hacked and written about.",
+      allPosts: "Read all my posts",
     },
     projects: {
       title: "Here are some of my projects.",

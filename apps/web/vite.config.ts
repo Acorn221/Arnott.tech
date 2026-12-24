@@ -5,10 +5,10 @@ import { defineConfig } from "vite";
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
-  envDir: path.resolve(__dirname, "../.."),
+  envDir: path.resolve(import.meta.dirname, "../.."),
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   server: {
@@ -25,15 +25,14 @@ export default defineConfig({
     _global: {},
   },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          // Three.js and 3D rendering (largest)
-          three: ["three", "@react-three/fiber", "@react-three/drei"],
-          // React core
-          react: ["react", "react-dom", "react-router-dom"],
-          // Redux state management
-          redux: ["@reduxjs/toolkit", "react-redux"],
+        codeSplitting: {
+          groups: [
+            { name: "three", test: /node_modules[\\/](three|@react-three[\\/](fiber|drei))[\\/]/ },
+            { name: "react", test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/ },
+            { name: "redux", test: /node_modules[\\/](@reduxjs[\\/]toolkit|react-redux)[\\/]/ },
+          ],
         },
       },
     },

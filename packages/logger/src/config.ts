@@ -29,7 +29,7 @@ function patternMatches(namespace: string, pattern: string): boolean {
   return new RegExp(`^${regexPattern}$`).test(namespace);
 }
 
-export function isNamespaceEnabled(
+function isNamespaceEnabled(
   namespace: string,
   patterns: Set<string>
 ): boolean {

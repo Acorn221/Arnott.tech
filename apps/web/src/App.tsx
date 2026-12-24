@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect } from "react";
-import { BrowserRouter as Router, Route,Routes } from "react-router-dom";
+import { BrowserRouter as Router, Route,Routes } from "react-router";
 
 import { StandardLayout } from "@/layout/StandardLayout";
 import { RickRoll } from "@/misc/RickRoll";
+import { Blog } from "@/pages/Blog";
 import { Dev } from "@/pages/Dev";
 import { Home } from "@/pages/Home";
 import { NotFound } from "@/pages/NotFound";
@@ -14,6 +15,10 @@ import { LighterfuelUninstall } from "./pages/Projects/LighterFuel/uninstall";
 // Lazy load heavy pages
 const StimulationSpinner = lazy(() =>
   import("@/pages/StimulationSpinner").then((m) => ({ default: m.StimulationSpinner })),
+);
+
+const Article = lazy(() =>
+  import("@/pages/Blog/Article").then((m) => ({ default: m.Article })),
 );
 
 const DevKeyboardShortcuts = () => {
@@ -56,6 +61,15 @@ export const App = () => (
       <Route element={<StandardLayout />}>
         <Route path="/" element={<Home />} />
         <Route path="J4a-website/" element={<Home />} />
+        <Route path="/blog" element={<Blog />} />
+        <Route
+          path="/blog/:slug"
+          element={
+            <Suspense fallback={<div className="min-h-screen" />}>
+              <Article />
+            </Suspense>
+          }
+        />
         <Route path="/*" element={<NotFound />} />
       </Route>
     </Routes>

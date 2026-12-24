@@ -574,7 +574,3 @@ export const ALL_TECHNOLOGIES: Technology[] = [
 
 export const getTechnologyById = (id: string): Technology | undefined =>
   ALL_TECHNOLOGIES.find((t) => t.id === id);
-
-export const getTechnologiesByCategory = (
-  category: ReelCategory,
-): Technology[] => ALL_TECHNOLOGIES.filter((t) => t.category === category);

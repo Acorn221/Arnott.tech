@@ -149,7 +149,7 @@ export const InteractiveSpinner = ({
       ...e,
       clientX: previousMousePosition.current.x,
       clientY: previousMousePosition.current.y,
-    } as ThreeEvent<PointerEvent>);
+    });
     const deltaAngle = currentAngle - previousAngle;
 
     groupRef.current.rotation.y -= deltaAngle;
