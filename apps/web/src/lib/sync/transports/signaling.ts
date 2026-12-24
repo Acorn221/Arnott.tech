@@ -1,12 +1,8 @@
 /**
- * SignalingTransport - WebSocket signaling + WebRTC P2P + WebSocket relay.
+ * SignalingTransport - WebRTC data channels between browsers.
  *
- * Implements the ITransport interface for the new sync architecture.
- *
- * Architecture:
- * - WebSocket is always connected for signaling and peer discovery
- * - WebRTC data channels are established for P2P (preferred)
- * - WebSocket relay is used as fallback when WebRTC fails
+ * The WebSocket only introduces peers to each other. If two peers can't connect
+ * directly, WebRTC goes through Cloudflare's TURN servers.
  */
 
 import { createLogger } from "@arnott/logger";
@@ -16,6 +12,8 @@ import {
   RECONNECT_INITIAL_DELAY_MS,
   RECONNECT_MAX_DELAY_MS,
   WEBRTC_CONNECTION_TIMEOUT_MS,
+  WEBRTC_MAX_ATTEMPTS,
+  WEBRTC_RETRY_DELAY_MS,
 } from "../config";
 import type { ITransport } from "../interfaces/transport";
 import {
@@ -44,10 +42,8 @@ function getWsUrl(signalingUrl?: string): string {
   return `${protocol}//${window.location.host}`;
 }
 
-const ICE_SERVERS = [
-  { urls: "stun:stun.l.google.com:19302" },
-  { urls: "stun:stun1.l.google.com:19302" },
-  { urls: "stun:stun2.l.google.com:19302" },
+const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
+  { urls: "stun:stun.cloudflare.com:3478" },
 ];
 
 const DEFAULT_RECONNECT_BACKOFF = {
@@ -56,15 +52,14 @@ const DEFAULT_RECONNECT_BACKOFF = {
   multiplier: RECONNECT_BACKOFF_MULTIPLIER,
 };
 
-/** Internal peer connection state */
 interface PeerConnection {
   id: string;
-  rtcConnection: RTCPeerConnection | null;
-  dataChannel: RTCDataChannel | null;
-  rtcConnected: boolean;
-  remoteDescriptionSet: boolean;
+  rtc: RTCPeerConnection | null;
+  channel: RTCDataChannel | null;
+  isOpen: boolean;
   pendingCandidates: RTCIceCandidateInit[];
-  rtcTimeout: number | null;
+  attempts: number;
+  timeout: number | null;
 }
 
 /** Signaling messages from server */
@@ -72,6 +67,7 @@ interface WelcomeMessage {
   type: "welcome";
   peerId: string;
   peers: string[];
+  iceServers?: RTCIceServer[];
 }
 
 interface PeerEventMessage {
@@ -89,8 +85,6 @@ interface SignalMessage {
 type ServerMessage = WelcomeMessage | PeerEventMessage | SignalMessage;
 
 export interface SignalingTransportOptions {
-  /** Enable WebRTC P2P connections (default: true) */
-  enableWebRTC?: boolean;
   /** Max reconnect attempts (default: 5) */
   maxReconnectAttempts?: number;
   /** Reconnect backoff config */
@@ -101,18 +95,13 @@ export interface SignalingTransportOptions {
   };
 }
 
-/**
- * SignalingTransport - WebSocket + WebRTC transport.
- *
- * Implements ITransport interface. Reports type as "webrtc" since
- * that's the preferred path when available.
- */
 export class SignalingTransport implements ITransport {
   readonly type = "webrtc" as const;
 
   private ws: WebSocket | null = null;
   private peers = new Map<string, PeerConnection>();
   private myPeerId: string | null = null;
+  private iceServers = DEFAULT_ICE_SERVERS;
   private signalingUrl: string | null = null;
   private _state: TransportState = "disconnected";
   private intentionalDisconnect = false;
@@ -128,12 +117,9 @@ export class SignalingTransport implements ITransport {
   onPeerReachable: ((peerId: string, isLocal: boolean) => void) | null = null;
   onPeerUnreachable: ((peerId: string) => void) | null = null;
   onStateChange: ((state: TransportState) => void) | null = null;
-  /** Called when WebRTC status changes (connects or disconnects) */
-  onWebRTCChange: (() => void) | null = null;
 
   constructor(options: SignalingTransportOptions = {}) {
     this.options = {
-      enableWebRTC: options.enableWebRTC ?? true,
       maxReconnectAttempts: options.maxReconnectAttempts ?? 5,
       reconnectBackoff: options.reconnectBackoff ?? DEFAULT_RECONNECT_BACKOFF,
     };
@@ -149,12 +135,6 @@ export class SignalingTransport implements ITransport {
 
   getLocalId(): string {
     return this.myPeerId ?? "";
-  }
-
-  /** Check if a peer has WebRTC connection */
-  hasPeerRTC(peerId: string): boolean {
-    const peer = this.peers.get(peerId);
-    return peer?.rtcConnected ?? false;
   }
 
   async connect(config: TransportConfig = {}): Promise<void> {
@@ -201,11 +181,7 @@ export class SignalingTransport implements ITransport {
 
         this.ws = null;
 
-        // Notify peer loss for all peers
-        for (const peerId of this.peers.keys()) {
-          this.onPeerUnreachable?.(peerId);
-        }
-        this.peers.clear();
+        this.removeAllPeers();
 
         if (!this.intentionalDisconnect) {
           this.setState("disconnected");
@@ -225,19 +201,6 @@ export class SignalingTransport implements ITransport {
     event: MessageEvent,
     resolveConnect?: () => void,
   ): Promise<void> {
-    // Binary data = relayed from another peer via WebSocket
-    // Server wraps with 8-byte sender ID header
-    if (event.data instanceof ArrayBuffer && event.data.byteLength > 8) {
-      const view = new Uint8Array(event.data);
-      const senderId = new TextDecoder()
-        .decode(view.slice(0, 8))
-        .replace(/\0/g, "");
-      const payload = event.data.slice(8);
-
-      this.onReceive?.(senderId, payload);
-      return;
-    }
-
     if (typeof event.data !== "string") {
       return;
     }
@@ -251,59 +214,16 @@ export class SignalingTransport implements ITransport {
     }
 
     if (msg.type === "welcome") {
-      const { peerId, peers } = msg;
-      log.debug("Received welcome", { peerId, peers, peerCount: peers.length });
+      const { peerId, peers, iceServers } = msg;
+      log.debug("Received welcome", { peerId, peers });
       this.myPeerId = peerId;
+      this.iceServers = iceServers ?? DEFAULT_ICE_SERVERS;
       this.reconnectAttempt = 0;
       this.setState("connected");
-
-      // Report all existing peers as reachable (remote, not local)
-      for (const remotePeerId of peers) {
-        log.debug("Adding peer from welcome", { remotePeerId });
-        this.peers.set(remotePeerId, this.createPeerConnection(remotePeerId));
-        this.onPeerReachable?.(remotePeerId, false);
-      }
-
-      // Initiate WebRTC connections if enabled
-      // Use peer ID comparison as tie-breaker - lower ID always initiates
-      if (this.options.enableWebRTC && this.myPeerId) {
-        for (const remotePeerId of peers) {
-          if (this.myPeerId < remotePeerId) {
-            log.debug("Initiating WebRTC (we have lower ID)", {
-              myId: this.myPeerId,
-              remotePeerId,
-            });
-            await this.initiateWebRTC(remotePeerId);
-          } else {
-            log.debug("Waiting for WebRTC initiation (they have lower ID)", {
-              myId: this.myPeerId,
-              remotePeerId,
-            });
-          }
-        }
-      }
-
+      for (const remotePeerId of peers) this.addPeer(remotePeerId);
       resolveConnect?.();
     } else if (msg.type === "peer-joined") {
-      const { peerId } = msg;
-      log.debug("Peer joined", { peerId });
-      this.peers.set(peerId, this.createPeerConnection(peerId));
-      this.onPeerReachable?.(peerId, false);
-
-      // Also initiate WebRTC to the new peer
-      // Use peer ID comparison as tie-breaker to avoid both sides sending offers
-      // Lower peer ID initiates the connection
-      if (
-        this.options.enableWebRTC &&
-        this.myPeerId &&
-        this.myPeerId < peerId
-      ) {
-        log.debug("Initiating WebRTC to new peer (we have lower ID)", {
-          myId: this.myPeerId,
-          peerId,
-        });
-        void this.initiateWebRTC(peerId);
-      }
+      this.addPeer(msg.peerId);
     } else if (msg.type === "peer-left") {
       const { peerId } = msg;
       this.removePeer(peerId);
@@ -316,238 +236,158 @@ export class SignalingTransport implements ITransport {
     }
   }
 
-  private createPeerConnection(peerId: string): PeerConnection {
-    return {
-      id: peerId,
-      rtcConnection: null,
-      dataChannel: null,
-      rtcConnected: false,
-      remoteDescriptionSet: false,
+  private addPeer(id: string): PeerConnection {
+    const peer: PeerConnection = {
+      id,
+      rtc: null,
+      channel: null,
+      isOpen: false,
       pendingCandidates: [],
-      rtcTimeout: null,
+      attempts: 0,
+      timeout: null,
     };
+    this.peers.set(id, peer);
+    if (this.isInitiator(peer)) void this.sendOffer(peer);
+    return peer;
+  }
+
+  /** The lower ID sends the offer, so both sides don't do it at once */
+  private isInitiator(peer: PeerConnection): boolean {
+    return this.myPeerId !== null && this.myPeerId < peer.id;
   }
 
   private removePeer(peerId: string): void {
     const peer = this.peers.get(peerId);
-    if (peer) {
-      if (peer.rtcTimeout) {
-        clearTimeout(peer.rtcTimeout);
-      }
-      peer.dataChannel?.close();
-      peer.rtcConnection?.close();
-      this.peers.delete(peerId);
-      this.onPeerUnreachable?.(peerId);
-    }
+    if (!peer) return;
+    this.peers.delete(peerId);
+    this.closeConnection(peer);
   }
 
-  private async initiateWebRTC(remotePeerId: string): Promise<void> {
-    const peer = this.peers.get(remotePeerId);
-    if (!peer || peer.rtcConnection) return;
+  private removeAllPeers(): void {
+    for (const peerId of [...this.peers.keys()]) this.removePeer(peerId);
+  }
 
-    const rtcConnection = this.setupRTCConnection(peer, true);
+  private closeConnection(peer: PeerConnection): void {
+    if (peer.timeout) clearTimeout(peer.timeout);
+    peer.timeout = null;
+    const { rtc, channel, isOpen } = peer;
+    peer.rtc = null;
+    peer.channel = null;
+    peer.isOpen = false;
+    peer.pendingCandidates = [];
+    channel?.close();
+    rtc?.close();
+    if (isOpen) this.onPeerUnreachable?.(peer.id);
+  }
 
-    // Set timeout to clean up stalled WebRTC connections
-    peer.rtcTimeout = window.setTimeout(() => {
-      if (!peer.rtcConnected) {
-        rtcLog.debug("WebRTC timeout, using WS relay", {
-          peerId: remotePeerId,
-        });
-        peer.rtcConnection?.close();
-        peer.rtcConnection = null;
-        peer.dataChannel = null;
-      }
-    }, WEBRTC_CONNECTION_TIMEOUT_MS);
+  private handleConnectionLost(peer: PeerConnection): void {
+    rtcLog.debug("Connection lost", { peerId: peer.id });
+    this.closeConnection(peer);
+    if (!this.isInitiator(peer) || peer.attempts >= WEBRTC_MAX_ATTEMPTS) return;
+    // If they left, the server tells us before this fires and removePeer cancels it
+    peer.timeout = window.setTimeout(
+      () => void this.sendOffer(peer),
+      WEBRTC_RETRY_DELAY_MS,
+    );
+  }
 
+  private async sendOffer(peer: PeerConnection): Promise<void> {
+    peer.attempts++;
     try {
-      const offer = await rtcConnection.createOffer();
-      await rtcConnection.setLocalDescription(offer);
-      this.sendSignal("offer", remotePeerId, { sdp: offer.sdp });
+      const rtc = this.createConnection(peer);
+      this.setupChannel(peer, rtc, rtc.createDataChannel("data"));
+      peer.timeout = window.setTimeout(
+        () => this.handleConnectionLost(peer),
+        WEBRTC_CONNECTION_TIMEOUT_MS,
+      );
+      const offer = await rtc.createOffer();
+      await rtc.setLocalDescription(offer);
+      this.sendSignal("offer", peer.id, { sdp: offer.sdp });
     } catch (err) {
-      rtcLog.debug("WebRTC offer failed, using WS relay", {
-        peerId: remotePeerId,
-        error: err,
-      });
+      rtcLog.debug("Failed to send offer", { peerId: peer.id, error: err });
     }
   }
 
-  private setupRTCConnection(
+  private createConnection(peer: PeerConnection): RTCPeerConnection {
+    this.closeConnection(peer);
+    const rtc = new RTCPeerConnection({ iceServers: this.iceServers });
+    peer.rtc = rtc;
+
+    rtc.onicecandidate = ({ candidate }) => {
+      if (candidate && peer.rtc === rtc) {
+        this.sendSignal("ice", peer.id, { candidate: candidate.toJSON() });
+      }
+    };
+    // "disconnected" often recovers by itself, "failed" doesn't
+    rtc.onconnectionstatechange = () => {
+      if (rtc.connectionState === "failed" && peer.rtc === rtc) {
+        this.handleConnectionLost(peer);
+      }
+    };
+    rtc.ondatachannel = ({ channel }) => this.setupChannel(peer, rtc, channel);
+    return rtc;
+  }
+
+  private setupChannel(
     peer: PeerConnection,
-    isInitiator: boolean,
-  ): RTCPeerConnection {
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-    peer.rtcConnection = pc;
+    rtc: RTCPeerConnection,
+    channel: RTCDataChannel,
+  ): void {
+    channel.binaryType = "arraybuffer";
+    peer.channel = channel;
 
-    pc.onicecandidate = (event) => {
-      if (event.candidate) {
-        rtcLog.debug("ICE candidate", {
-          peerId: peer.id,
-          type: event.candidate.type,
-          protocol: event.candidate.protocol,
-        });
-        this.sendSignal("ice", peer.id, {
-          candidate: event.candidate.toJSON(),
-        });
-      } else {
-        rtcLog.debug("ICE gathering complete", { peerId: peer.id });
-      }
+    channel.onopen = () => {
+      if (peer.rtc !== rtc) return;
+      if (peer.timeout) clearTimeout(peer.timeout);
+      peer.timeout = null;
+      peer.attempts = 0;
+      peer.isOpen = true;
+      rtcLog.debug("Data channel open", { peerId: peer.id });
+      this.onPeerReachable?.(peer.id, false);
     };
-
-    pc.oniceconnectionstatechange = () => {
-      const state = pc.iceConnectionState;
-      if (state === "connected" || state === "completed") {
-        rtcLog.debug("ICE connected successfully!", { peerId: peer.id, state });
-      } else if (state === "failed") {
-        rtcLog.debug("ICE connection FAILED - falling back to WebSocket", {
-          peerId: peer.id,
-          state,
-        });
-        peer.rtcConnected = false;
-      } else if (state === "disconnected") {
-        rtcLog.debug("ICE disconnected", { peerId: peer.id, state });
-        peer.rtcConnected = false;
-      } else {
-        rtcLog.debug("ICE state change", { peerId: peer.id, state });
-      }
+    channel.onclose = () => {
+      if (peer.rtc === rtc) this.handleConnectionLost(peer);
     };
-
-    pc.onconnectionstatechange = () => {
-      const state = pc.connectionState;
-      if (state === "connected") {
-        rtcLog.debug("WebRTC connection established!", { peerId: peer.id });
-      } else if (state === "failed") {
-        rtcLog.debug("WebRTC connection FAILED", { peerId: peer.id });
-        peer.rtcConnected = false;
-      } else if (state === "disconnected") {
-        rtcLog.debug("WebRTC disconnected", { peerId: peer.id });
-        peer.rtcConnected = false;
-      } else {
-        rtcLog.debug("WebRTC state change", { peerId: peer.id, state });
-      }
+    channel.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+      this.onReceive?.(peer.id, event.data);
     };
-
-    const setupDataChannel = (channel: RTCDataChannel) => {
-      channel.onopen = () => {
-        peer.dataChannel = channel;
-        peer.rtcConnected = true;
-        if (peer.rtcTimeout) {
-          clearTimeout(peer.rtcTimeout);
-          peer.rtcTimeout = null;
-        }
-        rtcLog.debug("Data channel OPEN - WebRTC P2P active!", {
-          peerId: peer.id,
-          label: channel.label,
-        });
-        // Notify that WebRTC status changed
-        this.onWebRTCChange?.();
-      };
-
-      channel.onclose = () => {
-        if (peer.rtcConnected) {
-          peer.rtcConnected = false;
-          rtcLog.debug("Data channel closed", { peerId: peer.id });
-          // Notify that WebRTC status changed
-          this.onWebRTCChange?.();
-        }
-      };
-
-      channel.onerror = (event) => {
-        rtcLog.debug("Data channel error", { peerId: peer.id, error: event });
-      };
-
-      channel.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-        if (event.data instanceof ArrayBuffer) {
-          this.onReceive?.(peer.id, event.data);
-        }
-      };
-    };
-
-    if (isInitiator) {
-      const dataChannel = pc.createDataChannel("data", {
-        ordered: false,
-        maxRetransmits: 0,
-      });
-      setupDataChannel(dataChannel);
-      peer.dataChannel = dataChannel;
-    } else {
-      pc.ondatachannel = (event) => {
-        peer.dataChannel = event.channel;
-        setupDataChannel(event.channel);
-      };
-    }
-
-    return pc;
   }
 
   private async handleSignal(signal: SignalMessage): Promise<void> {
     const { type, from, sdp, candidate } = signal;
-    rtcLog.debug("Received signal", { type, from });
+    const peer = this.peers.get(from) ?? this.addPeer(from);
 
-    let peer = this.peers.get(from);
-    if (!peer) {
-      peer = this.createPeerConnection(from);
-      this.peers.set(from, peer);
-      this.onPeerReachable?.(from, false);
-    }
-
-    if (type === "offer") {
-      const rtcConnection =
-        peer.rtcConnection ?? this.setupRTCConnection(peer, false);
-
-      try {
-        await rtcConnection.setRemoteDescription({ type: "offer", sdp });
-        peer.remoteDescriptionSet = true;
-        await this.processPendingCandidates(peer);
-
-        const answer = await rtcConnection.createAnswer();
-        await rtcConnection.setLocalDescription(answer);
+    try {
+      if (type === "offer") {
+        const rtc = this.createConnection(peer);
+        await rtc.setRemoteDescription({ type, sdp });
+        await this.addPendingCandidates(peer, rtc);
+        const answer = await rtc.createAnswer();
+        await rtc.setLocalDescription(answer);
         this.sendSignal("answer", from, { sdp: answer.sdp });
-      } catch (err) {
-        rtcLog.debug("Failed to handle offer", { peerId: from, error: err });
-      }
-    } else if (type === "answer") {
-      if (peer.rtcConnection) {
-        try {
-          await peer.rtcConnection.setRemoteDescription({
-            type: "answer",
-            sdp,
-          });
-          peer.remoteDescriptionSet = true;
-          await this.processPendingCandidates(peer);
-        } catch (err) {
-          rtcLog.debug("Failed to handle answer", { peerId: from, error: err });
+      } else if (type === "answer" && peer.rtc) {
+        const { rtc } = peer;
+        await rtc.setRemoteDescription({ type, sdp });
+        await this.addPendingCandidates(peer, rtc);
+      } else if (type === "ice" && candidate) {
+        if (peer.rtc?.remoteDescription) {
+          await peer.rtc.addIceCandidate(candidate);
+        } else {
+          peer.pendingCandidates.push(candidate);
         }
       }
-    } else if (type === "ice" && candidate) {
-      if (peer.remoteDescriptionSet && peer.rtcConnection) {
-        try {
-          await peer.rtcConnection.addIceCandidate(candidate);
-        } catch (err) {
-          rtcLog.debug("Failed to add ICE candidate", {
-            peerId: from,
-            error: err,
-          });
-        }
-      } else {
-        peer.pendingCandidates.push(candidate);
-      }
+    } catch (err) {
+      rtcLog.debug("Failed to handle signal", { type, from, error: err });
     }
   }
 
-  private async processPendingCandidates(peer: PeerConnection): Promise<void> {
-    if (peer.pendingCandidates.length > 0 && peer.rtcConnection) {
-      for (const candidate of peer.pendingCandidates) {
-        try {
-          await peer.rtcConnection.addIceCandidate(candidate);
-        } catch (err) {
-          rtcLog.debug("Failed to add pending ICE candidate", {
-            peerId: peer.id,
-            error: err,
-          });
-        }
-      }
-      peer.pendingCandidates = [];
-    }
+  private async addPendingCandidates(
+    peer: PeerConnection,
+    rtc: RTCPeerConnection,
+  ): Promise<void> {
+    const candidates = peer.pendingCandidates;
+    peer.pendingCandidates = [];
+    await Promise.all(candidates.map((c) => rtc.addIceCandidate(c)));
   }
 
   private sendSignal(
@@ -601,14 +441,7 @@ export class SignalingTransport implements ITransport {
       this.reconnectTimeout = null;
     }
 
-    for (const [, peer] of this.peers) {
-      if (peer.rtcTimeout) {
-        clearTimeout(peer.rtcTimeout);
-      }
-      peer.dataChannel?.close();
-      peer.rtcConnection?.close();
-    }
-    this.peers.clear();
+    this.removeAllPeers();
 
     if (this.ws) {
       this.ws.close();
@@ -618,52 +451,13 @@ export class SignalingTransport implements ITransport {
     this.myPeerId = null;
   }
 
-  /**
-   * Broadcast data to all reachable peers.
-   * Uses both WebRTC data channels AND WebSocket relay for reliability.
-   * (WebRTC can be unreliable on some mobile browsers like Safari on iOS)
-   */
   broadcast(data: ArrayBuffer): void {
-    if (this._state !== "connected") {
-      return;
-    }
-
-    // Send to peers with WebRTC data channels
-    for (const [, peer] of this.peers) {
-      if (peer.rtcConnected && peer.dataChannel?.readyState === "open") {
-        peer.dataChannel.send(data);
-      }
-    }
-
-    // Always also send via WebSocket relay for reliability
-    // Server will deduplicate if peer receives via both channels
-    if (this.peers.size > 0 && this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(data);
-    }
+    for (const peerId of this.peers.keys()) this.send(peerId, data);
   }
 
-  /**
-   * Send data to a specific peer.
-   * Uses WebRTC data channel when available, falls back to WebSocket relay.
-   */
   send(peerId: string, data: ArrayBuffer): void {
-    if (this._state !== "connected") {
-      return;
-    }
-
-    const peer = this.peers.get(peerId);
-
-    // Prefer WebRTC
-    if (peer?.rtcConnected && peer.dataChannel?.readyState === "open") {
-      peer.dataChannel.send(data);
-      return;
-    }
-
-    // Fallback to WebSocket targeted relay
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      const payload = btoa(String.fromCharCode(...new Uint8Array(data)));
-      this.ws.send(JSON.stringify({ type: "relay-to", to: peerId, payload }));
-    }
+    const channel = this.peers.get(peerId)?.channel;
+    if (channel?.readyState === "open") channel.send(data);
   }
 
   private setState(state: TransportState): void {

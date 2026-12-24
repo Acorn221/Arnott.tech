@@ -17,7 +17,11 @@ interface Signal {
 
 interface Env {
   SIGNALING_ROOM: DurableObjectNamespace;
+  TURN_KEY_ID?: string;
+  TURN_KEY_API_TOKEN?: string;
 }
+
+const TURN_TTL_SECONDS = 24 * 60 * 60;
 
 /**
  * SignalingRoom Durable Object
@@ -36,6 +40,9 @@ export class SignalingRoom extends DurableObject<Env> {
 
     const roomId = url.searchParams.get("roomId") || "default";
     const peerId = crypto.randomUUID().slice(0, 8);
+
+    // Fetch this first, as other peers can join while we wait
+    const iceServers = await this.getIceServers();
 
     // Get existing peer list BEFORE adding new peer
     const existingPeers = [...this.sessions.keys()];
@@ -71,8 +78,7 @@ export class SignalingRoom extends DurableObject<Env> {
     });
 
     // Send welcome message
-    const welcomeMsg = { type: "welcome", peerId, peers: existingPeers };
-    console.log(`[SignalingRoom] Sending welcome:`, JSON.stringify(welcomeMsg));
+    const welcomeMsg = { type: "welcome", peerId, peers: existingPeers, iceServers };
     server.send(JSON.stringify(welcomeMsg));
 
     // Notify existing peers
@@ -82,28 +88,34 @@ export class SignalingRoom extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  private handleMessage(fromPeerId: string, data: string | ArrayBuffer): void {
-    // Binary = spinner data, broadcast to all other peers
-    // Use typeof check for robustness (instanceof can fail across realms)
-    if (typeof data !== "string") {
-      // Wrap binary with 8-byte sender ID header so clients know who sent it
-      const payload = data instanceof ArrayBuffer ? new Uint8Array(data) : new TextEncoder().encode(String(data));
-      const header = new TextEncoder().encode(fromPeerId.padEnd(8, '\0'));
-      const wrapped = new Uint8Array(8 + payload.byteLength);
-      wrapped.set(header, 0);
-      wrapped.set(payload, 8);
+  /** Without TURN keys (local dev), clients use STUN only */
+  private async getIceServers(): Promise<unknown> {
+    const { TURN_KEY_ID, TURN_KEY_API_TOKEN } = this.env;
+    if (!TURN_KEY_ID || !TURN_KEY_API_TOKEN) return undefined;
 
-      for (const [peerId, session] of this.sessions) {
-        if (peerId !== fromPeerId) {
-          try {
-            session.ws.send(wrapped.buffer);
-          } catch (e) {
-            console.error(`[SignalingRoom] Failed to relay to ${peerId}:`, e);
-          }
-        }
-      }
-      return;
+    try {
+      const response = await fetch(
+        `https://rtc.live.cloudflare.com/v1/turn/keys/${TURN_KEY_ID}/credentials/generate-ice-servers`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${TURN_KEY_API_TOKEN}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ ttl: TURN_TTL_SECONDS }),
+          signal: AbortSignal.timeout(3000),
+        },
+      );
+      if (!response.ok) throw new Error(`TURN API returned ${response.status}`);
+      return (await response.json<{ iceServers: unknown }>()).iceServers;
+    } catch (error) {
+      console.error("[SignalingRoom] Failed to get TURN credentials:", error);
+      return undefined;
     }
+  }
+
+  private handleMessage(fromPeerId: string, data: string | ArrayBuffer): void {
+    if (typeof data !== "string") return;
 
     // JSON = signaling, route to specific peer
     let msg: Signal | { type: string };
@@ -125,21 +137,6 @@ export class SignalingRoom extends DurableObject<Env> {
           sdp: signal.sdp,
           candidate: signal.candidate,
         }));
-      }
-    }
-
-    // Targeted WebSocket relay (for sendTo fallback when WebRTC unavailable)
-    if (msg.type === "relay-to") {
-      const { to, payload } = msg as { type: string; to: string; payload: string };
-      const target = this.sessions.get(to);
-      if (target) {
-        // Decode base64 payload and wrap with sender ID header
-        const payloadBytes = Uint8Array.from(atob(payload), c => c.charCodeAt(0));
-        const header = new TextEncoder().encode(fromPeerId.padEnd(8, '\0'));
-        const wrapped = new Uint8Array(8 + payloadBytes.length);
-        wrapped.set(header, 0);
-        wrapped.set(payloadBytes, 8);
-        target.ws.send(wrapped.buffer);
       }
     }
   }

@@ -17,8 +17,14 @@ export const RECONNECT_BACKOFF_MULTIPLIER = 2;
 
 // --- WebRTC ---
 
-/** Timeout for WebRTC connection establishment before falling back to WebSocket (ms) */
+/** Timeout for a WebRTC connection attempt (ms) */
 export const WEBRTC_CONNECTION_TIMEOUT_MS = 10000;
+
+/** Delay before retrying a lost WebRTC connection (ms) */
+export const WEBRTC_RETRY_DELAY_MS = 1000;
+
+/** WebRTC attempts per peer before giving up */
+export const WEBRTC_MAX_ATTEMPTS = 5;
 
 // --- Broadcast Channel ---
 

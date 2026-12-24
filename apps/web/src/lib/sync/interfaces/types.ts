@@ -7,7 +7,7 @@
 /**
  * Transport types in order of preference (lower latency = better)
  */
-export type TransportType = "broadcast" | "webrtc" | "websocket";
+export type TransportType = "broadcast" | "webrtc";
 
 /**
  * Transport connection states
@@ -20,8 +20,7 @@ export type TransportState = "disconnected" | "connecting" | "connected";
  */
 export const TRANSPORT_PRIORITY: Record<TransportType, number> = {
   broadcast: 0, // Local tab, ~1ms
-  webrtc: 1, // P2P, ~50ms
-  websocket: 2, // Server relay, ~100ms
+  webrtc: 1, // P2P or TURN, ~50ms
 };
 
 /**
@@ -57,7 +56,7 @@ export interface TransportConfig {
   /** Room ID to connect to (default: SYNC_ROOM_ID) */
   roomId?: string;
 
-  /** Optional signaling server URL (for WebRTC/WebSocket) */
+  /** Optional signaling server URL (for WebRTC) */
   signalingUrl?: string;
 
   /** Auto-reconnect on disconnect (default: true) */

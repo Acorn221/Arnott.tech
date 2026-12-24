@@ -41,12 +41,6 @@ declare global {
   }
 }
 
-const TRANSPORT_LABELS = {
-  mixed: "WebRTC + WebSocket",
-  webrtc: "WebRTC",
-  websocket: "WebSocket",
-};
-
 const PLAYER_ID = crypto.getRandomValues(new Uint32Array(1))[0];
 const DRAG_BROADCAST_INTERVAL_MS = 16;
 const HOLD_BROADCAST_INTERVAL_MS = 250;
@@ -498,11 +492,6 @@ export const FidgetSpinner = ({
           {isConnected && (
             <span
               className="flex items-center gap-1.5 text-left text-zinc-300 animate-fade-in"
-              title={
-                peerInfo.remoteTransport
-                  ? TRANSPORT_LABELS[peerInfo.remoteTransport]
-                  : undefined
-              }
             >
               <span className="w-2 h-2 shrink-0 rounded-full bg-green-500" />
               {tugStatus !== "idle"

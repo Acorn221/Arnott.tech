@@ -1,15 +1,13 @@
 import { test, expect, chromium, type Browser, type Page } from "@playwright/test";
 
 /**
- * Client join/leave and mixed transport scenario tests.
+ * Client join/leave scenario tests.
  *
  * Tests:
  * 1. New client joining an existing room
  * 2. Client leaving gracefully
  * 3. Client leaving abruptly (crash)
- * 4. WebSocket-only client joining (WebRTC blocked)
- * 5. WebRTC client joining WS-only room
- * 6. Mixed transport room - messages reach everyone
+ * 4. Three clients in one room
  */
 
 // Helper to get sync state (query coordinator directly for live data)
@@ -73,27 +71,6 @@ async function getMessages(page: Page) {
 async function clearMessages(page: Page) {
   await page.evaluate(() => {
     if (window.__sync_messages__) window.__sync_messages__ = [];
-  });
-}
-
-// Block WebRTC by intercepting STUN server requests
-async function blockWebRTC(page: Page) {
-  await page.route("**/*stun*/**", (route) => route.abort());
-  // Also block the RTCPeerConnection by making ICE fail
-  await page.addInitScript(() => {
-    const OriginalRTCPeerConnection = window.RTCPeerConnection;
-    // @ts-ignore
-    window.RTCPeerConnection = function (...args: any[]) {
-      const pc = new OriginalRTCPeerConnection(...args);
-      // Force ICE to fail by closing immediately after creation
-      setTimeout(() => {
-        if (pc.connectionState !== "connected") {
-          pc.close();
-        }
-      }, 100);
-      return pc;
-    };
-    window.RTCPeerConnection.prototype = OriginalRTCPeerConnection.prototype;
   });
 }
 
@@ -308,7 +285,7 @@ test.describe("Client Leave Scenarios", () => {
   });
 });
 
-test.describe("Mixed Transport Scenarios", () => {
+test.describe("Three Clients", () => {
   let browser1: Browser;
   let browser2: Browser;
   let page1: Page;
@@ -318,71 +295,11 @@ test.describe("Mixed Transport Scenarios", () => {
     await Promise.all([browser1?.close(), browser2?.close()]);
   });
 
-  test("WebSocket-only client can communicate with WebRTC client", async () => {
-    // Browser1 - normal (WebRTC enabled)
-    browser1 = await chromium.launch({ headless: true });
-    const ctx1 = await browser1.newContext({ baseURL: "http://localhost:3000" });
-    page1 = await ctx1.newPage();
-
-    // Browser2 - WebRTC blocked (WS only)
-    browser2 = await chromium.launch({ headless: true });
-    const ctx2 = await browser2.newContext({ baseURL: "http://localhost:3000" });
-    page2 = await ctx2.newPage();
-    await blockWebRTC(page2);
-
-    // Connect both
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
-    await waitForConnected(page1);
-    await waitForConnected(page2);
-
-    // Wait for peer discovery (via signaling server)
-    try {
-      await waitForPeerCount(page1, 1, 20000);
-      await waitForPeerCount(page2, 1, 20000);
-    } catch {
-      test.skip(true, "Signaling server not available");
-      return;
-    }
-
-    // Clear messages
-    await Promise.all([clearMessages(page1), clearMessages(page2)]);
-
-    // WebRTC client sends message
-    const msg1 = `from-webrtc-${Date.now()}`;
-    await broadcastMessage(page1, msg1);
-
-    // WS-only client should receive it (via WS relay)
-    await page2.waitForFunction(
-      () => (window.__sync_messages__?.length ?? 0) > 0,
-      { timeout: 10000 }
-    );
-
-    let messages = await getMessages(page2);
-    expect(messages.some((m) => m.text === msg1)).toBe(true);
-
-    // Clear and test reverse direction
-    await clearMessages(page1);
-
-    // WS-only client sends message
-    const msg2 = `from-ws-only-${Date.now()}`;
-    await broadcastMessage(page2, msg2);
-
-    // WebRTC client should receive it
-    await page1.waitForFunction(
-      () => (window.__sync_messages__?.length ?? 0) > 0,
-      { timeout: 10000 }
-    );
-
-    messages = await getMessages(page1);
-    expect(messages.some((m) => m.text === msg2)).toBe(true);
-  });
-
-  test("all clients receive message in mixed transport room", async () => {
-    // Launch 3 browsers with different transport capabilities
+  test("all three clients receive a message", async () => {
     const browsers = await Promise.all([
-      chromium.launch({ headless: true }), // WebRTC enabled
-      chromium.launch({ headless: true }), // WebRTC enabled
-      chromium.launch({ headless: true }), // WebRTC blocked
+      chromium.launch({ headless: true }),
+      chromium.launch({ headless: true }),
+      chromium.launch({ headless: true }),
     ]);
 
     browser1 = browsers[0];
@@ -404,9 +321,6 @@ test.describe("Mixed Transport Scenarios", () => {
     page1 = pages[0];
     page2 = pages[1];
     const page3 = pages[2];
-
-    // Block WebRTC on third client
-    await blockWebRTC(page3);
 
     // Connect all
     await Promise.all([page1.goto("/"), page2.goto("/"), page3.goto("/")]);

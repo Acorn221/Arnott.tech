@@ -53,23 +53,14 @@ export interface UseSyncRoomOptions {
   onPeerJoin?: (peerId: string, isLocal: boolean) => void;
 }
 
-/** Remote transport type */
-export type RemoteTransport = "webrtc" | "websocket" | "mixed" | null;
-
 /** Information about connected peers */
 export interface PeerInfo {
   /** Total number of connected peers */
   total: number;
   /** Number of local peers (same browser, via BroadcastChannel) */
   local: number;
-  /** Number of remote peers (different browser/device, via WebRTC/WebSocket) */
+  /** Number of remote peers (different browser/device, via WebRTC) */
   remote: number;
-  /** Number of remote peers connected via WebRTC P2P */
-  remoteWebRTC: number;
-  /** Number of remote peers connected via WebSocket relay */
-  remoteWebSocket: number;
-  /** Transport being used for remote peers (null if no remote peers, "mixed" if both) */
-  remoteTransport: RemoteTransport;
 }
 
 export interface UseSyncRoomReturn {
@@ -100,7 +91,7 @@ export function useSyncRoom(options: UseSyncRoomOptions): UseSyncRoomReturn {
   const [isConnected, setIsConnected] = useState(false);
   const [connectionState, setConnectionState] =
     useState<CoordinatorState>("disconnected");
-  const [peerInfo, setPeerInfo] = useState<PeerInfo>({ total: 0, local: 0, remote: 0, remoteWebRTC: 0, remoteWebSocket: 0, remoteTransport: null });
+  const [peerInfo, setPeerInfo] = useState<PeerInfo>({ total: 0, local: 0, remote: 0 });
 
   // Refs
   const coordinatorRef = useRef<SyncCoordinator | null>(null);
@@ -113,20 +104,7 @@ export function useSyncRoom(options: UseSyncRoomOptions): UseSyncRoomReturn {
     const local = peers.filter(p => p.isLocal).length;
     const remote = peers.filter(p => !p.isLocal).length;
 
-    // Get remote transport counts
-    const { webrtc: remoteWebRTC, websocket: remoteWebSocket } = coordinator.getRemoteTransportCounts();
-
-    // Determine remote transport type
-    let remoteTransport: RemoteTransport = null;
-    if (remoteWebRTC > 0 && remoteWebSocket > 0) {
-      remoteTransport = "mixed";
-    } else if (remoteWebRTC > 0) {
-      remoteTransport = "webrtc";
-    } else if (remoteWebSocket > 0) {
-      remoteTransport = "websocket";
-    }
-
-    return { total: peers.length, local, remote, remoteWebRTC, remoteWebSocket, remoteTransport };
+    return { total: peers.length, local, remote };
   }, []);
 
   // Update test instrumentation and peer info
@@ -191,8 +169,7 @@ export function useSyncRoom(options: UseSyncRoomOptions): UseSyncRoomReturn {
         optionsRef.current.onPeerJoin?.(peerId, isLocal);
       };
 
-      coordinatorRef.current.onTransportChange = () => {
-        log.debug("Transport changed (WebRTC status update)");
+      coordinatorRef.current.onPeerLeave = () => {
         updateState(coordinatorRef.current!);
       };
     }

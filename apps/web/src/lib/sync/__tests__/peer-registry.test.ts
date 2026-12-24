@@ -150,22 +150,14 @@ describe("PeerRegistry", () => {
     it("returns broadcast when available (highest priority)", () => {
       registry.addTransport("peer-1", "webrtc", false);
       registry.addTransport("peer-1", "broadcast", true);
-      registry.addTransport("peer-1", "websocket", false);
 
       expect(registry.getBestTransport("peer-1")).toBe("broadcast");
     });
 
     it("returns webrtc when broadcast not available", () => {
       registry.addTransport("peer-1", "webrtc", false);
-      registry.addTransport("peer-1", "websocket", false);
 
       expect(registry.getBestTransport("peer-1")).toBe("webrtc");
-    });
-
-    it("returns websocket when only option", () => {
-      registry.addTransport("peer-1", "websocket", false);
-
-      expect(registry.getBestTransport("peer-1")).toBe("websocket");
     });
 
     it("returns null for unknown peer", () => {

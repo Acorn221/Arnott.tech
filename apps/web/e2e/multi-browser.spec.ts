@@ -1,11 +1,11 @@
 import { test, expect, chromium, type Browser, type Page } from "@playwright/test";
 
 /**
- * Multi-browser E2E tests for cross-browser sync via WebRTC/WebSocket.
+ * Multi-browser E2E tests for cross-browser sync via WebRTC.
  *
  * IMPORTANT: These tests use independent browser instances (chromium.launch())
  * NOT browser contexts, because browser contexts share BroadcastChannel.
- * This forces communication through the signaling server and WebRTC/WebSocket.
+ * This forces communication through the signaling server and WebRTC.
  *
  * Prerequisites:
  * - Dev server running at localhost:3000
@@ -70,7 +70,7 @@ async function getReceivedMessages(page: Page) {
   );
 }
 
-test.describe("Multi-Browser Sync (WebRTC/WebSocket)", () => {
+test.describe("Multi-Browser Sync (WebRTC)", () => {
   let browser1: Browser;
   let browser2: Browser;
   let page1: Page;

@@ -38,7 +38,7 @@ export type CoordinatorState = "disconnected" | "connecting" | "connected" | "re
 export interface SyncCoordinatorOptions {
   /** Enable BroadcastChannel for local tabs (default: true) */
   enableBroadcast?: boolean;
-  /** Enable WebRTC/WebSocket for remote sync when leader (default: true) */
+  /** Enable WebRTC for remote sync when leader (default: true) */
   enableSignaling?: boolean;
   /** Signaling server URL (default: auto-detected) */
   signalingUrl?: string;
@@ -90,8 +90,8 @@ export class SyncCoordinator {
   onStateChange: ((state: CoordinatorState) => void) | null = null;
   /** New peer joined (for welcome effects, etc.) */
   onPeerJoin: ((peerId: string, isLocal: boolean) => void) | null = null;
-  /** Transport status changed (e.g., WebRTC connected) */
-  onTransportChange: (() => void) | null = null;
+  /** Peer left */
+  onPeerLeave: (() => void) | null = null;
 
   constructor(options: SyncCoordinatorOptions = {}) {
     this.options = {
@@ -129,50 +129,10 @@ export class SyncCoordinator {
   }
 
   /**
-   * Check if any remote peer has a working WebRTC connection.
-   * Returns true if at least one peer is connected via WebRTC P2P.
-   */
-  hasWebRTCConnection(): boolean {
-    if (!this.signalingTransport) return false;
-
-    // Check if any remote peer has WebRTC working
-    for (const peer of this.registry.getAllPeers()) {
-      if (!peer.isLocal && this.signalingTransport.hasPeerRTC(peer.id)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
    * Check if signaling transport is connected (WebSocket to server).
    */
   hasSignalingConnection(): boolean {
     return this.signalingTransport?.state === "connected";
-  }
-
-  /**
-   * Get counts of remote peers by transport type.
-   */
-  getRemoteTransportCounts(): { webrtc: number; websocket: number } {
-    if (!this.signalingTransport) {
-      return { webrtc: 0, websocket: 0 };
-    }
-
-    let webrtc = 0;
-    let websocket = 0;
-
-    for (const peer of this.registry.getAllPeers()) {
-      if (!peer.isLocal) {
-        if (this.signalingTransport.hasPeerRTC(peer.id)) {
-          webrtc++;
-        } else {
-          websocket++;
-        }
-      }
-    }
-
-    return { webrtc, websocket };
   }
 
   // --- Connection lifecycle ---
@@ -364,13 +324,6 @@ export class SyncCoordinator {
     transport.onStateChange = (state) => {
       this.handleTransportStateChange(transportType, state);
     };
-
-    // Wire WebRTC change callback for SignalingTransport
-    if (transport.type === "webrtc" && "onWebRTCChange" in transport) {
-      (transport as SignalingTransport).onWebRTCChange = () => {
-        this.onTransportChange?.();
-      };
-    }
   }
 
   // --- Incoming message handling ---
@@ -495,6 +448,7 @@ export class SyncCoordinator {
     if (result.peerRemoved) {
       log.debug("Peer removed", { peerId });
       this.timeSync.removePeer(peerId);
+      this.onPeerLeave?.();
     }
   }
 

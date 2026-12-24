@@ -34,11 +34,6 @@ describe("SignalingTransport", () => {
   });
 
   describe("configuration", () => {
-    it("accepts enableWebRTC option", () => {
-      const transport = new SignalingTransport({ enableWebRTC: false });
-      expect(transport.state).toBe("disconnected");
-    });
-
     it("accepts maxReconnectAttempts option", () => {
       const transport = new SignalingTransport({ maxReconnectAttempts: 10 });
       expect(transport.state).toBe("disconnected");
@@ -83,13 +78,6 @@ describe("SignalingTransport", () => {
       const callback = () => {};
       transport.onStateChange = callback;
       expect(transport.onStateChange).toBe(callback);
-    });
-  });
-
-  describe("hasPeerRTC", () => {
-    it("returns false for unknown peer", () => {
-      const transport = new SignalingTransport();
-      expect(transport.hasPeerRTC("unknown-peer")).toBe(false);
     });
   });
 
