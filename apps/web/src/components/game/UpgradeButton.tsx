@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { type MouseEvent, useCallback } from "react";
 import { useNavigate } from "react-router";
 
 import { generateContinueUrl } from "@/lib/stateCodec";
@@ -38,11 +38,11 @@ export const UpgradeButton = ({
   const isMaxed = useAppSelector(selectIsUpgradeMaxed(upgradeId));
   const upgrades = useAppSelector(selectUpgrades);
 
-  const [purchases, setPurchases] = useState(0);
-
   const upgrade = getUpgradeById(upgradeId);
 
-  const handlePurchase = useCallback(() => {
+  const handlePurchase = useCallback((e: MouseEvent<HTMLButtonElement>) => {
+    e.currentTarget.animate({ scale: [1, 0.9, 1] }, 200);
+
     // Special handling for "Continue on Desktop" - use Web Share API
     if (upgradeId === "continueOnDesktop") {
       const url = generateContinueUrl(spinCount, upgrades);
@@ -66,7 +66,6 @@ export const UpgradeButton = ({
     }
 
     dispatch(purchaseUpgrade(upgradeId));
-    setPurchases((n) => n + 1);
 
     // Scroll to slot machine after purchasing gambling mode
     if (upgradeId === "gamblingMode") {
@@ -92,12 +91,6 @@ export const UpgradeButton = ({
   const isContinueOnDesktop = upgradeId === "continueOnDesktop";
   const canAfford = isContinueOnDesktop || spinCount >= cost;
   const Icon = upgrade.icon;
-  const flash = purchases > 0 && (
-    <span
-      key={purchases}
-      className="absolute inset-0 rounded-[inherit] bg-emerald-400/50 pointer-events-none animate-flash"
-    />
-  );
 
   if (compact) {
     return (
@@ -105,13 +98,12 @@ export const UpgradeButton = ({
         onClick={handlePurchase}
         disabled={!canAfford}
         title={upgrade.description}
-        className={`relative flex items-center gap-2 h-12 px-3 min-w-0 rounded-full text-left border transition enabled:active:scale-95 ${
+        className={`flex items-center gap-2 h-12 px-3 min-w-0 rounded-full text-left border transition-colors duration-300 ${
           canAfford
             ? "bg-zinc-700/75 hover:bg-zinc-600/75 border-zinc-500/50"
             : "bg-zinc-800/50 border-transparent text-zinc-400 cursor-not-allowed"
         }`}
       >
-        {flash}
         <Icon className="w-5 h-5 shrink-0" />
         <span className="min-w-0 leading-tight">
           <span className="block truncate text-sm">{upgrade.name}</span>
@@ -143,7 +135,7 @@ export const UpgradeButton = ({
       onClick={handlePurchase}
       disabled={!canAfford}
       className={`
-        relative flex flex-col items-center gap-2 p-4 rounded-xl transition-all enabled:active:scale-95 w-[160px]
+        flex flex-col items-center gap-2 p-4 rounded-xl transition-all w-[160px]
         ${
           canAfford
             ? "bg-zinc-700 hover:bg-zinc-600 cursor-pointer"
@@ -152,7 +144,6 @@ export const UpgradeButton = ({
       `}
       title={upgrade.description}
     >
-      {flash}
       <Icon className="w-8 h-8" />
       <span className="text-sm font-medium text-center leading-tight">{upgrade.name}</span>
       <span className="text-xs text-gray-400">
