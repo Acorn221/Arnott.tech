@@ -17,7 +17,8 @@ export type StartupSector =
   | 'Energy'
   | 'E-commerce'
   | 'Services'
-  | 'Construction';
+  | 'Construction'
+  | 'Artificial Intelligence';
 
 export interface FundingEvent {
   type: 'funding';
@@ -65,18 +66,25 @@ export interface StartupsData {
 
 export interface Investment {
   startupId: string;
-  round: string;
   amountInvested: number;
   sharesOwned: number; // Percentage ownership
-  investedAt: number; // Day number when invested
-  valuationAtInvestment: number;
 }
 
 export interface PendingRound {
+  id: string;
   startupId: string;
   event: FundingEvent;
-  createdAtDay: number; // Day when this opportunity appeared
-  expiresAtDay: number; // Day when this opportunity closes
+  invested: number;
+  dilution: number; // Share of the round left after later rounds
+  createdAtDay: number;
+  expiresAtDay: number;
+}
+
+export interface Exit {
+  startupId: string;
+  event: ExitEvent;
+  invested: number;
+  returned: number;
 }
 
 export function isFundingEvent(event: StartupEvent): event is FundingEvent {
@@ -88,6 +96,9 @@ export function isExitEvent(event: StartupEvent): event is ExitEvent {
 }
 
 export function formatValuation(value: number): string {
+  if (value >= 1_000_000_000_000) {
+    return `$${(value / 1_000_000_000_000).toFixed(2)}T`;
+  }
   if (value >= 1_000_000_000) {
     return `$${(value / 1_000_000_000).toFixed(1)}B`;
   }

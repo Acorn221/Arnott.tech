@@ -1,11 +1,12 @@
 import { Pause, Play } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { addSpins, selectSpinCount, spendSpins } from '@/store/slices/gameSlice';
 
+import { ExitFeed } from './ExitFeed';
 import { formatValuation, getInvestmentValue } from './types';
-import { useVCGameLoop } from './useVCGameLoop';
+import { getStartupById, useVCGameLoop } from './useVCGameLoop';
 
 interface VCModeProps {
   className?: string;
@@ -15,6 +16,7 @@ interface VCModeProps {
 const INVEST_STEPS = [100_000, 500_000, 1_000_000, 2_000_000, 5_000_000];
 
 const formatSpins = (n: number): string => {
+  if (n >= 1_000_000_000_000) return `${(n / 1_000_000_000_000).toFixed(2)}T`;
   if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`;
@@ -34,8 +36,7 @@ export const VCMode = ({ className, onClose }: VCModeProps) => {
   const spinCountRef = useRef(spinCount);
   spinCountRef.current = spinCount;
 
-  const hasStarted = useRef(false);
-  const [flashingStartup, setFlashingStartup] = useState<string | null>(null);
+  const [flashingRound, setFlashingRound] = useState<string | null>(null);
   const [investAmount, setInvestAmount] = useState(INVEST_STEPS[INVEST_STEPS.length - 1]);
 
   const handleSpinsReturned = useCallback(
@@ -57,13 +58,14 @@ export const VCMode = ({ className, onClose }: VCModeProps) => {
   const {
     state,
     currentDate,
-    startGame,
-    pauseGame,
-    resumeGame,
+    gameOver,
+    isRunning,
+    setIsRunning,
+    speed,
     setSpeed,
     invest,
-    passOnRound,
-    getStartupById,
+    pass,
+    reset,
     getStartupValuation,
   } = useVCGameLoop({
     onSpinsReturned: handleSpinsReturned,
@@ -71,7 +73,6 @@ export const VCMode = ({ className, onClose }: VCModeProps) => {
     getSpinCount,
   });
 
-  // Calculate portfolio value
   const portfolioValue = state.investments.reduce((total, inv) => {
     const currentVal = getStartupValuation(inv.startupId);
     return total + getInvestmentValue(inv, currentVal);
@@ -81,41 +82,81 @@ export const VCMode = ({ className, onClose }: VCModeProps) => {
   const gainLossPercent =
     state.totalInvested > 0 ? ((totalValue - state.totalInvested) / state.totalInvested) * 100 : 0;
 
-  // Autostart on mount
-  useEffect(() => {
-    if (!hasStarted.current) {
-      hasStarted.current = true;
-      startGame();
-    }
-  }, [startGame]);
-
-  // Cash out and exit
-  const handleExit = useCallback(() => {
-    // Add current portfolio value to spins
+  const cashOut = () => {
     if (portfolioValue > 0) {
       dispatch(addSpins(Math.floor(portfolioValue)));
     }
-    onClose?.();
-  }, [portfolioValue, dispatch, onClose]);
-
-  // Auto-exit when game ends
-  useEffect(() => {
-    if (state.gameOver) {
-      handleExit();
-    }
-  }, [state.gameOver, handleExit]);
-
-  const doInvest = (startupId: string, amount: number) => {
-    invest(startupId, amount);
-    // Flash animation
-    setFlashingStartup(startupId);
-    setTimeout(() => setFlashingStartup(null), 300);
   };
 
+  const handleExit = () => {
+    cashOut();
+    onClose?.();
+  };
 
-  // Active game
+  const handlePlayAgain = () => {
+    cashOut();
+    reset();
+  };
+
+  const doInvest = (roundId: string, amount: number) => {
+    invest(roundId, amount);
+    setFlashingRound(roundId);
+    setTimeout(() => setFlashingRound(null), 300);
+  };
+
+  const panelClass = `bg-zinc-900 rounded-lg border border-zinc-700 select-none flex flex-col ${className ?? ''}`;
+  const gainLoss = (
+    <p className={`font-medium ${gainLossPercent >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+      {gainLossPercent >= 0 ? '+' : ''}{gainLossPercent.toFixed(0)}%
+    </p>
+  );
+
+  if (gameOver) {
+    const backed = state.exits.filter((exit) => exit.invested > 0);
+    const ranked = [...backed].sort((a, b) => b.returned / b.invested - a.returned / a.invested);
+
+    return (
+      <div className={panelClass}>
+        <div className="px-3 py-2 bg-zinc-800 border-b border-zinc-700 text-sm font-medium">
+          Fund closed
+        </div>
+        <div className="px-3 py-3 border-b border-zinc-700/50 flex justify-between items-center">
+          <div>
+            <p className="text-2xl font-bold">{formatSpins(Math.floor(totalValue))}</p>
+            <p className="text-xs text-zinc-500">
+              From {formatSpins(state.totalInvested)} invested, {formatSpins(Math.floor(portfolioValue))} still held
+            </p>
+          </div>
+          {gainLoss}
+        </div>
+        <div className="px-3 py-2 flex-1 min-h-0 flex flex-col">
+          <p className="text-xs text-zinc-400 mb-1">Your exits, best first</p>
+          {ranked.length > 0 ? (
+            <ExitFeed exits={ranked} className="flex-1" />
+          ) : (
+            <p className="text-sm text-zinc-600">None of your investments exited.</p>
+          )}
+        </div>
+        <div className="px-3 py-2 border-t border-zinc-700/50 flex gap-2">
+          <button
+            onClick={handlePlayAgain}
+            className="flex-1 py-1.5 text-xs bg-zinc-700 hover:bg-zinc-600 rounded font-medium"
+          >
+            Play again
+          </button>
+          <button
+            onClick={handleExit}
+            className="flex-1 py-1.5 text-xs bg-green-600 hover:bg-green-500 rounded font-medium"
+          >
+            Cash out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className={`bg-zinc-900 rounded-lg border border-zinc-700 select-none flex flex-col ${className ?? ''}`}>
+    <div className={panelClass}>
       {/* Header */}
       <div className="px-3 py-2 bg-zinc-800 border-b border-zinc-700 flex items-center justify-between">
         <span className="text-sm font-medium">{formatDate(currentDate)}</span>
@@ -125,17 +166,17 @@ export const VCMode = ({ className, onClose }: VCModeProps) => {
               key={s}
               onClick={() => setSpeed(s)}
               className={`px-1.5 py-0.5 text-xs rounded ${
-                state.speed === s ? 'bg-green-600' : 'bg-zinc-700'
+                speed === s ? 'bg-green-600' : 'bg-zinc-700'
               }`}
             >
               {s}x
             </button>
           ))}
           <button
-            onClick={state.isRunning ? pauseGame : resumeGame}
+            onClick={() => setIsRunning(!isRunning)}
             className="w-6 h-6 flex items-center justify-center rounded bg-zinc-700 ml-1"
           >
-            {state.isRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            {isRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
           </button>
         </div>
       </div>
@@ -146,9 +187,7 @@ export const VCMode = ({ className, onClose }: VCModeProps) => {
           <p className="text-lg font-bold">{formatSpins(Math.floor(totalValue))}</p>
           <p className="text-xs text-zinc-500">Invested: {formatSpins(state.totalInvested)}</p>
         </div>
-        <p className={`font-medium ${gainLossPercent >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-          {gainLossPercent >= 0 ? '+' : ''}{gainLossPercent.toFixed(0)}%
-        </p>
+        {gainLoss}
       </div>
 
       {/* Pending rounds - grows to fill space */}
@@ -170,17 +209,14 @@ export const VCMode = ({ className, onClose }: VCModeProps) => {
             const isExpired = daysRemaining <= 0;
             const isUrgent = timeRemainingPercent < 0.3;
 
-            // Calculate max investable amount
-            const existingInvestment = state.investments.find((inv) => inv.startupId === pr.startupId);
-            const alreadyInvested = existingInvestment?.amountInvested ?? 0;
-            const roundRemaining = pr.event.raised - alreadyInvested;
+            const roundRemaining = pr.event.raised - pr.invested;
             const maxInvestable = Math.min(investAmount, roundRemaining, spinCount);
             const canInvest = maxInvestable > 0 && !isExpired;
-            const isFlashing = flashingStartup === pr.startupId;
+            const isFlashing = flashingRound === pr.id;
 
             return (
               <div
-                key={`${pr.startupId}-${pr.event.round}`}
+                key={pr.id}
                 className={`rounded p-2 transition-colors duration-150 ${
                   isFlashing ? 'bg-green-600' : isExpired ? 'bg-zinc-800/50 opacity-50' : 'bg-zinc-800'
                 }`}
@@ -194,7 +230,7 @@ export const VCMode = ({ className, onClose }: VCModeProps) => {
                     {!isExpired && (
                       <>
                         <button
-                          onClick={() => doInvest(pr.startupId, maxInvestable)}
+                          onClick={() => doInvest(pr.id, maxInvestable)}
                           disabled={!canInvest}
                           className={`px-3 py-1 text-xs rounded font-medium ${
                             canInvest
@@ -205,7 +241,7 @@ export const VCMode = ({ className, onClose }: VCModeProps) => {
                           {formatSpins(maxInvestable)}
                         </button>
                         <button
-                          onClick={() => passOnRound(pr.startupId)}
+                          onClick={() => pass(pr.id)}
                           className="px-2 py-1 text-xs bg-zinc-700 hover:bg-zinc-600 rounded"
                         >
                           Pass
@@ -252,6 +288,13 @@ export const VCMode = ({ className, onClose }: VCModeProps) => {
               );
             })}
           </div>
+        </div>
+      )}
+
+      {state.exits.length > 0 && (
+        <div className="px-3 py-2 border-t border-zinc-700/50">
+          <p className="text-xs text-zinc-400 mb-1">Exits</p>
+          <ExitFeed exits={state.exits} className="max-h-24" />
         </div>
       )}
 

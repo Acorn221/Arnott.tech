@@ -71,8 +71,7 @@
         { "type": "milestone", "date": "2017-02-01", "description": "Viral blog post exposes toxic workplace culture" },
         { "type": "milestone", "date": "2017-06-21", "description": "Travis Kalanick resigns as CEO" },
         { "type": "funding", "date": "2018-01-01", "round": "Series G-2", "raised": 1250000000, "valuation": 76000000000 },
-        { "type": "exit", "date": "2019-05-10", "outcome": "ipo", "finalValuation": 82200000000 },
-        { "type": "milestone", "date": "2023-02-01", "description": "Reports first annual profit of $1.1B" }
+        { "type": "exit", "date": "2019-05-10", "outcome": "ipo", "finalValuation": 82200000000 }
       ]
     },
     {
@@ -114,9 +113,7 @@
         { "type": "milestone", "date": "2022-11-02", "description": "CoinDesk reveals Alameda holds massive FTT position" },
         { "type": "milestone", "date": "2022-11-06", "description": "Binance announces it will sell all FTT tokens" },
         { "type": "milestone", "date": "2022-11-08", "description": "FTX halts customer withdrawals" },
-        { "type": "exit", "date": "2022-11-11", "outcome": "bankrupt", "finalValuation": 0 },
-        { "type": "milestone", "date": "2023-11-02", "description": "SBF found guilty of fraud" },
-        { "type": "milestone", "date": "2024-03-28", "description": "SBF sentenced to 25 years in prison" }
+        { "type": "exit", "date": "2022-11-11", "outcome": "bankrupt", "finalValuation": 0 }
       ]
     },
     {
@@ -145,14 +142,13 @@
       "sector": "Entertainment",
       "outcome": "bankrupt",
       "events": [
-        { "type": "funding", "date": "2018-08-01", "round": "Series A", "raised": 1000000000, "valuation": 1000000000 },
+        { "type": "milestone", "date": "2018-08-01", "description": "Raises $1B from Hollywood studios and other investors before launch" },
         { "type": "milestone", "date": "2019-01-01", "description": "Jeffrey Katzenberg recruits Meg Whitman as CEO" },
         { "type": "funding", "date": "2020-03-01", "round": "Series B", "raised": 750000000, "valuation": 1750000000 },
         { "type": "milestone", "date": "2020-04-06", "description": "Launches amid COVID-19 lockdowns" },
         { "type": "milestone", "date": "2020-06-01", "description": "On track for only 2M subscribers vs 7.4M projected" },
         { "type": "milestone", "date": "2020-10-21", "description": "Announces shutdown with only 500K subscribers" },
-        { "type": "exit", "date": "2020-12-01", "outcome": "bankrupt", "finalValuation": 0 },
-        { "type": "milestone", "date": "2021-01-08", "description": "Content sold to Roku for <$100M" }
+        { "type": "exit", "date": "2020-12-01", "outcome": "bankrupt", "finalValuation": 0 }
       ]
     },
     {
@@ -191,9 +187,12 @@
         { "type": "funding", "date": "2019-10-01", "round": "Series F", "raised": 400000000, "valuation": 6200000000 },
         { "type": "funding", "date": "2021-02-01", "round": "Series G", "raised": 1000000000, "valuation": 28000000000 },
         { "type": "funding", "date": "2021-08-01", "round": "Series H", "raised": 1600000000, "valuation": 38000000000 },
+        { "type": "funding", "date": "2023-09-14", "round": "Series I", "raised": 500000000, "valuation": 43000000000 },
         { "type": "funding", "date": "2024-12-01", "round": "Series J", "raised": 10000000000, "valuation": 62000000000 },
         { "type": "funding", "date": "2025-09-01", "round": "Series K", "raised": 1000000000, "valuation": 100000000000 },
-        { "type": "funding", "date": "2025-12-01", "round": "Series L", "raised": 4000000000, "valuation": 134000000000 }
+        { "type": "funding", "date": "2025-12-01", "round": "Series L", "raised": 4000000000, "valuation": 134000000000 },
+        { "type": "funding", "date": "2026-08-13", "round": "Strategic Round", "raised": 5000000000, "valuation": 190000000000 },
+        { "type": "funding", "date": "2026-12-16", "round": "TPG-led Round", "raised": 4000000000, "valuation": 236000000000 }
       ]
     },
     {
@@ -214,7 +213,8 @@
         { "type": "funding", "date": "2021-03-01", "round": "Series H", "raised": 600000000, "valuation": 95000000000 },
         { "type": "milestone", "date": "2022-07-01", "description": "Internal valuation cut to $74B amid market downturn" },
         { "type": "funding", "date": "2023-03-01", "round": "Series I", "raised": 7000000000, "valuation": 50000000000 },
-        { "type": "funding", "date": "2025-02-01", "round": "Series I-IV", "raised": 861000000, "valuation": 91500000000 }
+        { "type": "funding", "date": "2025-02-01", "round": "Series I-IV", "raised": 861000000, "valuation": 91500000000 },
+        { "type": "milestone", "date": "2026-02-24", "description": "Tender offer for employee shares values the company at $159B" }
       ]
     },
     {
@@ -298,9 +298,8 @@
       "description": "Aerospace manufacturer and space transport company founded by Elon Musk",
       "foundedDate": "2002-05-06",
       "sector": "Aerospace",
-      "outcome": "private",
+      "outcome": "ipo",
       "events": [
-        { "type": "funding", "date": "2002-05-01", "round": "Founder Investment", "raised": 100000000, "valuation": 100000000 },
         { "type": "milestone", "date": "2006-03-24", "description": "First Falcon 1 launch fails" },
         { "type": "milestone", "date": "2008-08-03", "description": "Third Falcon 1 launch fails, company nearly bankrupt" },
         { "type": "funding", "date": "2008-08-04", "round": "Series C", "raised": 20000000, "valuation": 200000000 },
@@ -313,11 +312,14 @@
         { "type": "funding", "date": "2017-07-01", "round": "Series G", "raised": 350000000, "valuation": 21000000000 },
         { "type": "milestone", "date": "2018-02-06", "description": "Falcon Heavy maiden flight success" },
         { "type": "funding", "date": "2019-05-01", "round": "Series H", "raised": 500000000, "valuation": 33300000000 },
-        { "type": "funding", "date": "2020-08-01", "round": "Series J", "raised": 1900000000, "valuation": 46000000000 },
         { "type": "milestone", "date": "2020-05-30", "description": "First crewed Dragon mission to ISS" },
+        { "type": "funding", "date": "2020-08-01", "round": "Series J", "raised": 1900000000, "valuation": 46000000000 },
         { "type": "funding", "date": "2021-02-01", "round": "Series K", "raised": 1610000000, "valuation": 74000000000 },
         { "type": "funding", "date": "2023-01-01", "round": "Series N", "raised": 750000000, "valuation": 137000000000 },
-        { "type": "funding", "date": "2024-12-01", "round": "Secondary", "raised": 1250000000, "valuation": 350000000000 }
+        { "type": "funding", "date": "2024-12-01", "round": "Secondary", "raised": 1250000000, "valuation": 350000000000 },
+        { "type": "milestone", "date": "2025-12-13", "description": "Insider share sale values the company at about $800B" },
+        { "type": "milestone", "date": "2026-02-02", "description": "Merges with xAI in a deal valuing the combined company at about $1.25T" },
+        { "type": "exit", "date": "2026-06-12", "outcome": "ipo", "finalValuation": 1770000000000 }
       ]
     },
     {
@@ -373,8 +375,8 @@
         { "type": "funding", "date": "2017-03-01", "round": "Series D", "raised": 400000000, "valuation": 3400000000 },
         { "type": "milestone", "date": "2017-06-16", "description": "Amazon acquires Whole Foods, threatening business model" },
         { "type": "funding", "date": "2018-10-01", "round": "Series E", "raised": 600000000, "valuation": 7600000000 },
-        { "type": "funding", "date": "2020-06-01", "round": "Series F", "raised": 225000000, "valuation": 13700000000 },
         { "type": "milestone", "date": "2020-03-01", "description": "COVID-19 causes demand to skyrocket" },
+        { "type": "funding", "date": "2020-06-01", "round": "Series F", "raised": 225000000, "valuation": 13700000000 },
         { "type": "funding", "date": "2021-03-01", "round": "Series G", "raised": 265000000, "valuation": 39000000000 },
         { "type": "milestone", "date": "2022-03-01", "description": "Internal valuation cut to $24B" },
         { "type": "milestone", "date": "2023-03-01", "description": "Internal valuation cut again to $13B" },
@@ -442,18 +444,13 @@
     {
       "id": "vine",
       "name": "Vine",
-      "description": "Short-form video platform with 6-second looping videos",
+      "description": "Short-form video platform with 6-second looping videos, bought by Twitter before launch and shut down in 2017",
       "foundedDate": "2012-06-01",
       "sector": "Social Media",
-      "outcome": "bankrupt",
+      "outcome": "acquired",
       "events": [
         { "type": "funding", "date": "2012-06-01", "round": "Seed", "raised": 1000000, "valuation": 5000000 },
-        { "type": "milestone", "date": "2012-10-09", "description": "Acquired by Twitter for $30M before launch" },
-        { "type": "milestone", "date": "2013-01-24", "description": "Launches on iOS, becomes #1 free app" },
-        { "type": "milestone", "date": "2015-01-01", "description": "Reaches 200M monthly active users" },
-        { "type": "milestone", "date": "2016-01-01", "description": "Top creators leave for YouTube and Instagram" },
-        { "type": "milestone", "date": "2016-10-27", "description": "Twitter announces Vine will be discontinued" },
-        { "type": "exit", "date": "2017-01-17", "outcome": "bankrupt", "finalValuation": 0 }
+        { "type": "exit", "date": "2012-10-09", "outcome": "acquired", "finalValuation": 30000000, "acquirer": "Twitter" }
       ]
     },
     {
@@ -500,7 +497,7 @@
       "description": "Flash sale e-commerce site for designer goods",
       "foundedDate": "2010-06-01",
       "sector": "E-commerce",
-      "outcome": "bankrupt",
+      "outcome": "acquired",
       "events": [
         { "type": "funding", "date": "2011-07-01", "round": "Series A", "raised": 8000000, "valuation": 30000000 },
         { "type": "milestone", "date": "2011-08-01", "description": "Pivots from gay social network to flash sales" },
@@ -510,7 +507,7 @@
         { "type": "funding", "date": "2013-06-01", "round": "Series D", "raised": 150000000, "valuation": 1000000000 },
         { "type": "milestone", "date": "2013-09-01", "description": "Lays off 100+ employees in Europe" },
         { "type": "milestone", "date": "2014-03-01", "description": "Lays off 50% of remaining staff" },
-        { "type": "exit", "date": "2015-03-01", "outcome": "bankrupt", "finalValuation": 0 }
+        { "type": "exit", "date": "2015-03-03", "outcome": "acquired", "finalValuation": 15000000, "acquirer": "PCH International" }
       ]
     },
     {
@@ -615,7 +612,7 @@
         { "type": "funding", "date": "2021-06-01", "round": "Series C", "raised": 170000000, "valuation": 1170000000 },
         { "type": "milestone", "date": "2021-08-01", "description": "Claims 20M monthly active users" },
         { "type": "milestone", "date": "2022-01-01", "description": "Acquires Gather, pivots to virtual events" },
-        { "type": "milestone", "date": "2023-06-23", "description": "SEC investigation reveals 95% of users were fake" },
+        { "type": "milestone", "date": "2023-06-23", "description": "Board investigation finds 95% of claimed users were automated or bots" },
         { "type": "exit", "date": "2023-06-27", "outcome": "bankrupt", "finalValuation": 0 }
       ]
     },
@@ -635,6 +632,198 @@
         { "type": "milestone", "date": "2016-01-01", "description": "Removes anonymity, users flee" },
         { "type": "milestone", "date": "2016-12-01", "description": "Lays off 60% of staff" },
         { "type": "exit", "date": "2017-04-28", "outcome": "bankrupt", "finalValuation": 0 }
+      ]
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "description": "AI research company behind ChatGPT and the GPT models",
+      "foundedDate": "2015-12-11",
+      "sector": "Artificial Intelligence",
+      "outcome": "private",
+      "events": [
+        { "type": "milestone", "date": "2022-11-30", "description": "Launches ChatGPT" },
+        { "type": "funding", "date": "2023-04-28", "round": "2023 VC Share Sale", "raised": 300000000, "valuation": 29000000000 },
+        { "type": "milestone", "date": "2023-11-17", "description": "Board removes Sam Altman as CEO; he returns within days" },
+        { "type": "funding", "date": "2024-10-02", "round": "2024 Round", "raised": 6600000000, "valuation": 157000000000 },
+        { "type": "funding", "date": "2025-03-31", "round": "SoftBank-led Round", "raised": 40000000000, "valuation": 300000000000 },
+        { "type": "funding", "date": "2025-10-02", "round": "Employee Share Sale", "raised": 6600000000, "valuation": 500000000000 },
+        { "type": "funding", "date": "2026-03-31", "round": "2026 Round", "raised": 122000000000, "valuation": 852000000000 }
+      ]
+    },
+    {
+      "id": "anthropic",
+      "name": "Anthropic",
+      "description": "AI research company behind the Claude models",
+      "foundedDate": "2021-01-01",
+      "sector": "Artificial Intelligence",
+      "outcome": "ipo",
+      "events": [
+        { "type": "milestone", "date": "2021-05-28", "description": "Announces $124M Series A led by Jaan Tallinn" },
+        { "type": "funding", "date": "2023-03-09", "round": "Spark Capital Round", "raised": 300000000, "valuation": 4099999999 },
+        { "type": "milestone", "date": "2023-09-25", "description": "Amazon agrees to invest up to $4B" },
+        { "type": "funding", "date": "2025-03-03", "round": "Series E", "raised": 3500000000, "valuation": 61500000000 },
+        { "type": "funding", "date": "2025-09-02", "round": "Series F", "raised": 13000000000, "valuation": 183000000000 },
+        { "type": "funding", "date": "2026-02-12", "round": "Series G", "raised": 30000000000, "valuation": 380000000000 },
+        { "type": "funding", "date": "2026-05-28", "round": "Series H", "raised": 65000000000, "valuation": 965000000000 },
+        { "type": "milestone", "date": "2026-06-01", "description": "Announces confidential IPO filing" },
+        { "type": "exit", "date": "2026-11-19", "outcome": "ipo", "finalValuation": 1500000000000 }
+      ]
+    },
+    {
+      "id": "xai",
+      "name": "xAI",
+      "description": "AI company founded by Elon Musk, maker of the Grok chatbot",
+      "foundedDate": "2023-03-09",
+      "sector": "Artificial Intelligence",
+      "outcome": "acquired",
+      "events": [
+        { "type": "funding", "date": "2024-05-26", "round": "Series B", "raised": 6000000000, "valuation": 24000000000 },
+        { "type": "funding", "date": "2024-12-23", "round": "Series C", "raised": 6000000000, "valuation": 45000000000 },
+        { "type": "milestone", "date": "2025-03-28", "description": "Acquires X (formerly Twitter) in an all-stock deal valuing xAI at $80B" },
+        { "type": "funding", "date": "2026-01-06", "round": "Series E", "raised": 20000000000, "valuation": 230000000000 },
+        { "type": "exit", "date": "2026-02-02", "outcome": "acquired", "finalValuation": 250000000000, "acquirer": "SpaceX" }
+      ]
+    },
+    {
+      "id": "mistral",
+      "name": "Mistral AI",
+      "description": "French AI lab known for its open-weight language models",
+      "foundedDate": "2023-04-28",
+      "sector": "Artificial Intelligence",
+      "outcome": "private",
+      "events": [
+        { "type": "funding", "date": "2023-06-13", "round": "Seed", "raised": 113000000, "valuation": 260000000 },
+        { "type": "funding", "date": "2023-12-11", "round": "Series A", "raised": 415000000, "valuation": 2000000000 },
+        { "type": "funding", "date": "2024-06-11", "round": "Series B", "raised": 500000000, "valuation": 6000000000 },
+        { "type": "funding", "date": "2025-09-09", "round": "Series C", "raised": 1990000000, "valuation": 13700000000 },
+        { "type": "funding", "date": "2026-09-08", "round": "Series D", "raised": 3500000000, "valuation": 24000000000 }
+      ]
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor (Anysphere)",
+      "description": "AI-powered code editor for software developers",
+      "foundedDate": "2022-01-01",
+      "sector": "Artificial Intelligence",
+      "outcome": "acquired",
+      "events": [
+        { "type": "funding", "date": "2024-08-09", "round": "Series A", "raised": 60000000, "valuation": 400000000 },
+        { "type": "funding", "date": "2024-12-19", "round": "Series B", "raised": 100000000, "valuation": 2600000000 },
+        { "type": "funding", "date": "2025-06-05", "round": "Series C", "raised": 900000000, "valuation": 9900000000 },
+        { "type": "funding", "date": "2025-11-13", "round": "Series D", "raised": 2300000000, "valuation": 29300000000 },
+        { "type": "milestone", "date": "2026-06-16", "description": "Agrees to be acquired by SpaceX in an all-stock deal" },
+        { "type": "exit", "date": "2026-08-14", "outcome": "acquired", "finalValuation": 60000000000, "acquirer": "SpaceX" }
+      ]
+    },
+    {
+      "id": "coreweave",
+      "name": "CoreWeave",
+      "description": "GPU cloud provider that began as an Ethereum miner",
+      "foundedDate": "2017-01-01",
+      "sector": "Artificial Intelligence",
+      "outcome": "ipo",
+      "events": [
+        { "type": "funding", "date": "2023-04-20", "round": "Series B", "raised": 221000000, "valuation": 2221000000 },
+        { "type": "funding", "date": "2023-12-03", "round": "Minority Stake Sale", "raised": 642000000, "valuation": 7000000000 },
+        { "type": "funding", "date": "2024-05-01", "round": "Series C", "raised": 1100000000, "valuation": 19000000000 },
+        { "type": "exit", "date": "2025-03-28", "outcome": "ipo", "finalValuation": 23000000000 }
+      ]
+    },
+    {
+      "id": "wiz",
+      "name": "Wiz",
+      "description": "Cloud security platform founded by the team behind Adallom",
+      "foundedDate": "2020-03-01",
+      "sector": "Enterprise Software",
+      "outcome": "acquired",
+      "events": [
+        { "type": "funding", "date": "2021-03-22", "round": "Series B", "raised": 130000000, "valuation": 1700000000 },
+        { "type": "funding", "date": "2021-10-11", "round": "Series C", "raised": 250000000, "valuation": 6000000000 },
+        { "type": "funding", "date": "2023-02-27", "round": "Series D", "raised": 300000000, "valuation": 10000000000 },
+        { "type": "funding", "date": "2024-05-07", "round": "Series E", "raised": 1000000000, "valuation": 12000000000 },
+        { "type": "milestone", "date": "2024-07-22", "description": "Turns down a $23B offer from Google" },
+        { "type": "milestone", "date": "2025-03-18", "description": "Agrees to a $32B all-cash sale to Google" },
+        { "type": "exit", "date": "2026-03-11", "outcome": "acquired", "finalValuation": 32000000000, "acquirer": "Google" }
+      ]
+    },
+    {
+      "id": "figma",
+      "name": "Figma",
+      "description": "Browser-based collaborative interface design tool",
+      "foundedDate": "2012-01-01",
+      "sector": "Enterprise Software",
+      "outcome": "ipo",
+      "events": [
+        { "type": "funding", "date": "2019-02-14", "round": "Series C", "raised": 40000000, "valuation": 440000000 },
+        { "type": "funding", "date": "2020-04-30", "round": "Series D", "raised": 50000000, "valuation": 2000000000 },
+        { "type": "funding", "date": "2021-06-24", "round": "Series E", "raised": 200000000, "valuation": 10000000000 },
+        { "type": "milestone", "date": "2022-09-15", "description": "Adobe agrees to buy the company for $20B" },
+        { "type": "milestone", "date": "2023-12-18", "description": "Adobe deal abandoned over regulatory opposition; Adobe pays a $1B fee" },
+        { "type": "exit", "date": "2025-07-31", "outcome": "ipo", "finalValuation": 19300000000 }
+      ]
+    },
+    {
+      "id": "klarna",
+      "name": "Klarna",
+      "description": "Swedish buy now, pay later company",
+      "foundedDate": "2005-01-01",
+      "sector": "Fintech",
+      "outcome": "ipo",
+      "events": [
+        { "type": "funding", "date": "2019-08-06", "round": "2019 Equity Round", "raised": 460000000, "valuation": 5500000000 },
+        { "type": "funding", "date": "2020-09-15", "round": "Silver Lake Round", "raised": 650000000, "valuation": 10650000000 },
+        { "type": "funding", "date": "2021-03-01", "round": "Early 2021 Round", "raised": 1000000000, "valuation": 31000000000 },
+        { "type": "funding", "date": "2021-06-10", "round": "Mid 2021 Round", "raised": 639000000, "valuation": 45600000000 },
+        { "type": "funding", "date": "2022-07-11", "round": "2022 Round", "raised": 800000000, "valuation": 6700000000 },
+        { "type": "exit", "date": "2025-09-10", "outcome": "ipo", "finalValuation": 15000000000 }
+      ]
+    },
+    {
+      "id": "convoy",
+      "name": "Convoy",
+      "description": "Digital freight network matching truckers with shipments",
+      "foundedDate": "2015-01-01",
+      "sector": "Transportation",
+      "outcome": "bankrupt",
+      "events": [
+        { "type": "funding", "date": "2018-09-21", "round": "Series C", "raised": 185000000, "valuation": 1000000000 },
+        { "type": "funding", "date": "2019-11-13", "round": "Series D", "raised": 400000000, "valuation": 2750000000 },
+        { "type": "funding", "date": "2022-04-21", "round": "Series E", "raised": 160000000, "valuation": 3800000000 },
+        { "type": "milestone", "date": "2022-06-01", "description": "Begins layoffs as the freight market weakens" },
+        { "type": "exit", "date": "2023-10-19", "outcome": "bankrupt", "finalValuation": 0 }
+      ]
+    },
+    {
+      "id": "northvolt",
+      "name": "Northvolt",
+      "description": "Swedish maker of lithium-ion batteries for electric vehicles",
+      "foundedDate": "2015-01-01",
+      "sector": "Energy",
+      "outcome": "bankrupt",
+      "events": [
+        { "type": "funding", "date": "2021-06-09", "round": "2021 Equity Round", "raised": 2750000000, "valuation": 11750000000 },
+        { "type": "milestone", "date": "2021-12-29", "description": "Assembles its first battery cell at the Skellefteå gigafactory" },
+        { "type": "milestone", "date": "2024-06-20", "description": "BMW cancels a €2B battery order" },
+        { "type": "milestone", "date": "2024-11-21", "description": "Files for Chapter 11 protection in the US" },
+        { "type": "exit", "date": "2025-03-12", "outcome": "bankrupt", "finalValuation": 0 }
+      ]
+    },
+    {
+      "id": "bird",
+      "name": "Bird",
+      "description": "Shared electric scooter rental company",
+      "foundedDate": "2017-04-01",
+      "sector": "Transportation",
+      "outcome": "bankrupt",
+      "events": [
+        { "type": "funding", "date": "2018-03-01", "round": "Series B", "raised": 100000000, "valuation": 300000000 },
+        { "type": "funding", "date": "2018-05-29", "round": "Series C", "raised": 150000000, "valuation": 1000000000 },
+        { "type": "funding", "date": "2018-06-28", "round": "Series C Extension", "raised": 150000000, "valuation": 2000000000 },
+        { "type": "funding", "date": "2019-10-03", "round": "Series D", "raised": 275000000, "valuation": 2775000000 },
+        { "type": "milestone", "date": "2021-11-05", "description": "Goes public on the NYSE through a SPAC merger" },
+        { "type": "milestone", "date": "2023-09-22", "description": "Receives NYSE delisting notice" },
+        { "type": "exit", "date": "2023-12-20", "outcome": "bankrupt", "finalValuation": 0 }
       ]
     }
   ]
