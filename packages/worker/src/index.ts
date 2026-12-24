@@ -2,7 +2,7 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter, type TRPCContext } from "@arnott/api";
 
 // Export Durable Object class for Cloudflare
-export { SignalingRoom } from "./SignalingRoom";
+export { SpinnerRoom } from "./SpinnerRoom";
 
 interface Env {
   SIGNALING_ROOM: DurableObjectNamespace;

@@ -8,8 +8,8 @@ assets = { directory = "apps/web/dist", binding = "ASSETS", not_found_handling =
 # Durable Object for WebSocket signaling
 [[durable_objects.bindings]]
 name = "SIGNALING_ROOM"
-class_name = "SignalingRoom"
+class_name = "SpinnerRoom"
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["SignalingRoom"]
+new_sqlite_classes = ["SpinnerRoom"]

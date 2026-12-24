@@ -24,10 +24,10 @@ interface Env {
 const TURN_TTL_SECONDS = 24 * 60 * 60;
 
 /**
- * SignalingRoom Durable Object
+ * SpinnerRoom Durable Object
  * Using standard WebSocket API (not hibernation) for local dev compatibility.
  */
-export class SignalingRoom extends DurableObject<Env> {
+export class SpinnerRoom extends DurableObject<Env> {
   private sessions: Map<string, { ws: WebSocket; peerId: string }> = new Map();
 
   async fetch(request: Request): Promise<Response> {
@@ -47,7 +47,7 @@ export class SignalingRoom extends DurableObject<Env> {
     // Get existing peer list BEFORE adding new peer
     const existingPeers = [...this.sessions.keys()];
 
-    console.log(`[SignalingRoom] New connection: roomId=${roomId}, peerId=${peerId}, existingPeers=[${existingPeers.join(", ")}]`);
+    console.log(`[SpinnerRoom] New connection: roomId=${roomId}, peerId=${peerId}, existingPeers=[${existingPeers.join(", ")}]`);
 
     // Create WebSocket pair
     const pair = new WebSocketPair();
@@ -82,7 +82,7 @@ export class SignalingRoom extends DurableObject<Env> {
     server.send(JSON.stringify(welcomeMsg));
 
     // Notify existing peers
-    console.log(`[SignalingRoom] Broadcasting peer-joined to ${this.sessions.size - 1} peers`);
+    console.log(`[SpinnerRoom] Broadcasting peer-joined to ${this.sessions.size - 1} peers`);
     this.broadcast({ type: "peer-joined", peerId }, peerId);
 
     return new Response(null, { status: 101, webSocket: client });
@@ -109,7 +109,7 @@ export class SignalingRoom extends DurableObject<Env> {
       if (!response.ok) throw new Error(`TURN API returned ${response.status}`);
       return (await response.json<{ iceServers: unknown }>()).iceServers;
     } catch (error) {
-      console.error("[SignalingRoom] Failed to get TURN credentials:", error);
+      console.error("[SpinnerRoom] Failed to get TURN credentials:", error);
       return undefined;
     }
   }
