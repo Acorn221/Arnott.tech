@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 
 import { useAppSelector } from "@/store/hooks";
@@ -9,7 +10,22 @@ import {
 } from "@/store/slices/gameSlice";
 
 import { UpgradeButton } from "./UpgradeButton";
-import { UPGRADES } from "./upgrades";
+import { PURCHASE_FEEDBACK_MS, UPGRADES } from "./upgrades";
+
+// Holds back the next unlock until the maxed button has finished its animation
+const useDelayedUnlock = (unlocked: boolean) => {
+  const [delayed, setDelayed] = useState(unlocked);
+
+  useEffect(() => {
+    const timeout = setTimeout(
+      () => setDelayed(unlocked),
+      unlocked ? PURCHASE_FEEDBACK_MS : 0,
+    );
+    return () => clearTimeout(timeout);
+  }, [unlocked]);
+
+  return delayed;
+};
 
 export const Shop = ({ compact = false }: { compact?: boolean }) => {
   const location = useLocation();
@@ -17,7 +33,9 @@ export const Shop = ({ compact = false }: { compact?: boolean }) => {
 
   const shopUnlocked = useAppSelector(selectShopUnlocked);
   const allMaxed = useAppSelector(selectAllUpgradesMaxed);
-  const bearingMaxed = useAppSelector(selectIsUpgradeMaxed("bearingUpgrade"));
+  const bearingMaxed = useDelayedUnlock(
+    useAppSelector(selectIsUpgradeMaxed("bearingUpgrade")),
+  );
   const gamblingLevel = useAppSelector(selectUpgradeLevel("gamblingMode"));
   const stimulationMaxed = useAppSelector(selectIsUpgradeMaxed("stimulationMode"));
   const ftxLevel = useAppSelector(selectUpgradeLevel("ftxMode"));

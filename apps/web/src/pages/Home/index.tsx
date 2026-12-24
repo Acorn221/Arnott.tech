@@ -86,7 +86,7 @@ export const Home = () => {
       </XyzTransition>
 
       <div className="flex justify-center">
-        <div className="min-h-[5em] flex flex-col align-middle justify-center gap-4 max-w-[1280px]">
+        <div className="min-w-0 min-h-[5em] flex flex-col align-middle justify-center gap-4 max-w-[1280px]">
           <div className="flex-col flex gap-4 text-center">
             <div className="flex flex-col lg:flex-row gap-4">
               <div ref={spinnerRef} className="flex-1 w-full">

@@ -12,6 +12,8 @@ import {
   Tv,
 } from "lucide-react";
 
+export const PURCHASE_FEEDBACK_MS = 900;
+
 export interface UpgradeDefinition {
   id: string;
   name: string;
