@@ -1,8 +1,6 @@
+import { useEffect, useMemo } from "react";
 import {
-  AdditiveBlending,
   CanvasTexture,
-  CylinderGeometry,
-  DoubleSide,
   ExtrudeGeometry,
   Matrix4,
   MeshPhysicalMaterial,
@@ -14,7 +12,9 @@ import {
 } from "three";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+import type { Technology } from "./config/technologies";
 import { CHROME, ENAMEL } from "./materials";
+import { useSlotMachine } from "./SlotMachineContext";
 
 // Same axes as the model, in millimetres: x is right, -y is towards you, z is up
 const MM = 0.001;
@@ -93,44 +93,81 @@ const createPanel = (width: number, height: number, lift: number, depth: number)
 const trim = createPanel(30.4, 17.4, -0.55, 0.62);
 const panel = createPanel(29.6, 16.6, -0.55, 0.66);
 
-const nameplate = new PlaneGeometry(27, 4.2)
-  .translate(0, 5.4, 0)
+const nameplate = new PlaneGeometry(29, 4.4)
+  .translate(0, 5.5, 0)
   .applyMatrix4(onSlope(0.13))
   .scale(MM, MM, MM);
 
-const createNameplateTexture = () => {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1350;
-  canvas.height = 210;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#b0060c";
-  ctx.font = 'bold 118px "IBM Plex Mono", monospace';
-  ctx.letterSpacing = "14px";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.strokeStyle = ctx.fillStyle;
-  ctx.lineWidth = 7;
-  ctx.fillText("TECH STACK", canvas.width / 2 + 7, canvas.height / 2);
-  ctx.strokeText("TECH STACK", canvas.width / 2 + 7, canvas.height / 2);
-  for (const x of [0, canvas.width - 200]) {
-    for (const y of [82, 112]) ctx.fillRect(x, y, 200, 12);
-  }
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 16;
-  return texture;
+/** Pixels per millimetre */
+const PRINT_SCALE = 50;
+const REEL_SPACING = 9.8;
+
+const getRatingColors = (score: number) => {
+  if (score >= 80) return { background: "#15803d", text: "#ffffff" };
+  if (score >= 60) return { background: "#facc15", text: "#1c1917" };
+  if (score >= 40) return { background: "#f97316", text: "#1c1917" };
+  return { background: "#dc2626", text: "#ffffff" };
 };
 
-const glass = new CylinderGeometry(6.75, 6.75, 28.2, 48, 1, true, -Math.PI / 3, (Math.PI * 2) / 3)
-  .applyMatrix4(
-    new Matrix4().makeBasis(
-      new Vector3(0, 0, 1),
-      new Vector3(1, 0, 0),
-      new Vector3(0, -1, 0),
-    ),
-  )
-  .translate(0, -3.81, 0)
-  .scale(MM, MM, MM);
+const drawTitle = (ctx: CanvasRenderingContext2D) => {
+  const { width, height } = ctx.canvas;
+  ctx.fillStyle = "#b0060c";
+  ctx.strokeStyle = ctx.fillStyle;
+  ctx.lineWidth = 7;
+  ctx.font = 'bold 118px "IBM Plex Mono", monospace';
+  ctx.letterSpacing = "14px";
+  ctx.fillText("TECH STACK", width / 2 + 7, height / 2);
+  ctx.strokeText("TECH STACK", width / 2 + 7, height / 2);
+  for (const x of [50, width - 250]) {
+    for (const y of [92, 122]) ctx.fillRect(x, y, 200, 12);
+  }
+};
+
+/** What each reel landed on, coloured by how good it is */
+const drawPicks = (ctx: CanvasRenderingContext2D, picks: Technology[]) => {
+  const { width, height } = ctx.canvas;
+  const labelWidth = 9.2 * PRINT_SCALE;
+  ctx.font = "bold 120px Arial, sans-serif";
+  picks.forEach((tech, i) => {
+    const x = width / 2 + (i - 1) * REEL_SPACING * PRINT_SCALE;
+    const { background, text } = getRatingColors(tech.baseScore);
+    ctx.fillStyle = background;
+    ctx.beginPath();
+    ctx.roundRect(x - labelWidth / 2, 12, labelWidth, height - 24, 36);
+    ctx.fill();
+    ctx.fillStyle = text;
+    ctx.fillText(tech.shortName, x, height / 2 + 6, labelWidth - 40);
+  });
+};
+
+const Nameplate = () => {
+  const { lastResult } = useSlotMachine();
+  const texture = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 29 * PRINT_SCALE;
+    canvas.height = 4.4 * PRINT_SCALE;
+    const ctx = canvas.getContext("2d")!;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (lastResult) {
+      drawPicks(ctx, [lastResult.backend, lastResult.frontend, lastResult.database]);
+    } else {
+      drawTitle(ctx);
+    }
+    const result = new CanvasTexture(canvas);
+    result.colorSpace = SRGBColorSpace;
+    result.anisotropy = 16;
+    return result;
+  }, [lastResult]);
+
+  useEffect(() => () => texture.dispose(), [texture]);
+
+  return (
+    <mesh geometry={nameplate}>
+      <meshBasicMaterial map={texture} transparent toneMapped={false} />
+    </mesh>
+  );
+};
 
 const enamel = new MeshPhysicalMaterial(ENAMEL);
 const chrome = new MeshPhysicalMaterial(CHROME);
@@ -140,28 +177,11 @@ const ivory = new MeshPhysicalMaterial({
   clearcoat: 1,
   clearcoatRoughness: 0.12,
 });
-const print = new MeshPhysicalMaterial({
-  map: createNameplateTexture(),
-  transparent: true,
-  roughness: 0.4,
-});
-// Only adds reflections, so the reels stay readable
-const reflections = new MeshPhysicalMaterial({
-  color: "#000000",
-  roughness: 0.04,
-  transparent: true,
-  opacity: 0.22,
-  blending: AdditiveBlending,
-  depthWrite: false,
-  side: DoubleSide,
-});
-
 export const Cabinet = () => (
   <>
     <mesh geometry={body} material={enamel} castShadow receiveShadow />
     <mesh geometry={trim} material={chrome} castShadow receiveShadow />
     <mesh geometry={panel} material={ivory} receiveShadow />
-    <mesh geometry={nameplate} material={print} receiveShadow />
-    <mesh geometry={glass} material={reflections} raycast={() => null} />
+    <Nameplate />
   </>
 );

@@ -124,20 +124,41 @@ const preloadImages = async (
   return loadedImages;
 };
 
-/** White logos would vanish on the paper */
-const isPale = (img: HTMLImageElement) => {
+const ICON_SIZE = 512;
+
+/** Cuts off the empty space around a logo, and darkens white ones so they show on the paper */
+const prepareIcon = (img: HTMLImageElement) => {
   const canvas = document.createElement("canvas");
-  canvas.width = 24;
-  canvas.height = 24;
-  const ctx = canvas.getContext("2d")!;
-  ctx.drawImage(img, 0, 0, 24, 24);
-  const { data } = ctx.getImageData(0, 0, 24, 24);
+  const [width, height] = [img.naturalWidth || 1, img.naturalHeight || 1];
+  const scale = ICON_SIZE / Math.max(width, height);
+  canvas.width = Math.ceil(width * scale);
+  canvas.height = Math.ceil(height * scale);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let [left, top, right, bottom] = [canvas.width, canvas.height, 0, 0];
   let [light, total] = [0, 0];
   for (let i = 0; i < data.length; i += 4) {
-    light += (Math.min(data[i], data[i + 1], data[i + 2]) * data[i + 3]) / 255;
-    total += data[i + 3];
+    const alpha = data[i + 3];
+    if (alpha < 16) continue;
+    const x = (i / 4) % canvas.width;
+    const y = Math.floor(i / 4 / canvas.width);
+    left = Math.min(left, x);
+    right = Math.max(right, x + 1);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y + 1);
+    light += (Math.min(data[i], data[i + 1], data[i + 2]) * alpha) / 255;
+    total += alpha;
   }
-  return total > 0 && light / total > 0.85;
+  if (!total) return null;
+
+  if (light / total > 0.85) {
+    ctx.globalCompositeOperation = "source-in";
+    ctx.fillStyle = "#333333";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  return { canvas, left, top, width: right - left, height: bottom - top };
 };
 
 /** Size of a face in the model, in hundredths of a millimetre */
@@ -151,29 +172,32 @@ const drawFaceTexture = (
 ) => {
   ctx.save();
   ctx.scale(TEXTURE_SIZE / FACE.width, TEXTURE_SIZE / FACE.height);
-  ctx.fillStyle = "#f3ead7";
+  ctx.fillStyle = "#fffaf0";
   ctx.fillRect(0, 0, FACE.width, FACE.height);
 
   const img = loadedImages.get(tech.id);
-  if (img) {
-    const [width, height] = [img.naturalWidth || 1, img.naturalHeight || 1];
-    const scale = Math.min(420 / width, 270 / height);
-    if (isPale(img)) ctx.filter = "brightness(0.2)";
+  const icon = img && prepareIcon(img);
+  if (icon) {
+    const scale = Math.min(620 / icon.width, 345 / icon.height);
+    const [width, height] = [icon.width * scale, icon.height * scale];
     ctx.drawImage(
-      img,
-      (FACE.width - width * scale) / 2,
-      195 - (height * scale) / 2,
-      width * scale,
-      height * scale,
+      icon.canvas,
+      icon.left,
+      icon.top,
+      icon.width,
+      icon.height,
+      (FACE.width - width) / 2,
+      186 - height / 2,
+      width,
+      height,
     );
-    ctx.filter = "none";
   }
 
-  ctx.fillStyle = "#2b211c";
-  ctx.font = "bold 74px Arial, sans-serif";
+  ctx.fillStyle = "#14100d";
+  ctx.font = "bold 92px Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(tech.shortName, FACE.width / 2, 408, FACE.width - 80);
+  ctx.fillText(tech.shortName, FACE.width / 2, 425, FACE.width - 40);
   ctx.restore();
 };
 
@@ -206,9 +230,8 @@ const createFaceMaterial = (
   // Create material
   const material = new THREE.MeshStandardMaterial({
     map: prerendered?.texture ?? texture,
-    color: "#dddddd",
-    roughness: 0.75,
-    envMapIntensity: 0.4,
+    roughness: 1,
+    envMapIntensity: 0.25,
   });
 
   return {

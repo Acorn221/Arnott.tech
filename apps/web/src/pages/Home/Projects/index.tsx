@@ -118,7 +118,7 @@ export const Projects = () => {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {isGamblingUnlocked && (
-        <div data-slot-machine className="h-[400px] md:col-span-2">
+        <div data-slot-machine className="h-[400px] md:h-[500px] md:col-span-2">
           <ErrorBoundary fallback={null}>
             <Suspense fallback={null}>
               <SlotMachine className="w-full h-full" startsWithFreeSpin={!wasUnlocked} />
