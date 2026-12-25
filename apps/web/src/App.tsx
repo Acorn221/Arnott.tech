@@ -7,6 +7,7 @@ import { Blog } from "@/pages/Blog";
 import { Dev } from "@/pages/Dev";
 import { Home } from "@/pages/Home";
 import { NotFound } from "@/pages/NotFound";
+import { Talks } from "@/pages/Talks";
 import { useAppDispatch } from "@/store/hooks";
 import { addSpins } from "@/store/slices/gameSlice";
 
@@ -62,6 +63,7 @@ export const App = () => (
         <Route path="/" element={<Home />} />
         <Route path="J4a-website/" element={<Home />} />
         <Route path="/blog" element={<Blog />} />
+        <Route path="/talks" element={<Talks />} />
         <Route
           path="/blog/:slug"
           element={

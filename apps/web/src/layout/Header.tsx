@@ -8,6 +8,7 @@ import { getEmail } from "@/pages/Home/util/misc";
 const pages = [
   { to: "/", label: "Home" },
   { to: "/blog", label: "Blog" },
+  { to: "/talks", label: "Talks" },
 ];
 
 const socials = [
@@ -20,7 +21,7 @@ const iconClass = "p-2 rounded-lg hover:bg-zinc-700/75 transition-colors";
 export const Header = () => (
   <header className="sticky top-0 z-40 h-14 bg-zinc-900/90 backdrop-blur-sm border-b border-zinc-600/50 text-white">
     <div className="max-w-[1280px] h-full mx-auto px-4 flex items-center justify-between">
-      <nav className="flex gap-6 text-lg">
+      <nav className="flex gap-4 text-lg sm:gap-6">
         {pages.map(({ to, label }) => (
           <NavLink
             key={to}
