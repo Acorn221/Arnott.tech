@@ -1,14 +1,18 @@
 import { Link } from "react-router";
 
+const covers = import.meta.glob<string>("/src/content/blog/covers/*.webp", {
+  query: "?url",
+  import: "default",
+  eager: true,
+});
+
 interface PostCardProps {
   title: string;
   description: string;
   publishedAt: Date;
   href: string;
+  isFeatured?: boolean;
 }
-
-const cardClass =
-  "flex flex-col gap-2 p-5 text-left bg-zinc-800/75 hover:bg-zinc-700/75 rounded-2xl transition-colors";
 
 export const formatDate = (date: Date) =>
   date.toLocaleDateString("en-GB", {
@@ -23,26 +27,61 @@ export const PostCard = ({
   description,
   publishedAt,
   href,
+  isFeatured = false,
 }: PostCardProps) => {
+  const slug = href.split("/").filter(Boolean).pop();
+  const cover = covers[`/src/content/blog/covers/${slug}.webp`];
+  const isLocal = href.startsWith("/");
+
+  const className = `group flex flex-col overflow-hidden rounded-2xl bg-zinc-900 text-left ring-1 ring-white/10 transition hover:ring-white/40 focus-visible:ring-2 focus-visible:ring-white ${
+    isFeatured ? "md:col-span-2 lg:col-span-3 lg:flex-row" : ""
+  }`;
+
   const content = (
     <>
-      <time
-        dateTime={publishedAt.toISOString()}
-        className="text-sm text-zinc-400"
+      {cover && (
+        <div
+          className={`aspect-video shrink-0 overflow-hidden bg-zinc-800 ${isFeatured ? "lg:w-3/5" : ""}`}
+        >
+          <img
+            src={cover}
+            alt=""
+            loading={isFeatured ? "eager" : "lazy"}
+            className="h-full w-full object-cover object-[50%_25%] transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none"
+          />
+        </div>
+      )}
+      <div
+        className={`flex flex-1 flex-col gap-3 p-5 ${isFeatured ? "lg:justify-center lg:p-10" : ""}`}
       >
-        {formatDate(publishedAt)}
-      </time>
-      <h3 className="text-xl font-bold">{title}</h3>
-      <p className="text-zinc-300 line-clamp-4">{description}</p>
+        <h2
+          className={`font-bold leading-snug ${isFeatured ? "text-2xl lg:text-4xl" : "text-xl"}`}
+        >
+          {title}
+        </h2>
+        <p
+          className={`text-zinc-400 ${isFeatured ? "line-clamp-4 lg:text-lg" : cover ? "line-clamp-2" : "line-clamp-[8]"}`}
+        >
+          {description}
+        </p>
+        <div
+          className={`flex justify-between gap-4 text-sm text-zinc-500 ${isFeatured ? "" : "mt-auto pt-1"}`}
+        >
+          <time dateTime={publishedAt.toISOString()}>
+            {formatDate(publishedAt)}
+          </time>
+          {!isLocal && <span>{new URL(href).hostname} ↗</span>}
+        </div>
+      </div>
     </>
   );
 
-  return href.startsWith("/") ? (
-    <Link to={href} className={cardClass}>
+  return isLocal ? (
+    <Link to={href} className={className}>
       {content}
     </Link>
   ) : (
-    <a href={href} target="_blank" rel="noopener" className={cardClass}>
+    <a href={href} target="_blank" rel="noopener" className={className}>
       {content}
     </a>
   );

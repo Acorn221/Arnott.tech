@@ -81,7 +81,7 @@ export const Text: TextType = {
         "with a focus on cybersecurity, along with a variety of machine learning and cryptography based projects",
     },
     blog: {
-      title: "Things I've hacked and written about.",
+      title: "Blog",
     },
     projects: {
       title: "Here are some of my projects.",
@@ -108,17 +108,6 @@ export const Text: TextType = {
           hideFromSource: ["instagram.com", "l.instagram.com"],
         },
         {
-          title: "DeathMail",
-          text: "Send messages after you kick the bucket. End to 𝙩𝙝𝙚 end encryption. DeathMail is the first platform that properly implements end to end encryption with passkey based encryption for the users so they have control over their keys.",
-          photo: DeathMailLogo,
-          links: [
-            {
-              type: "hosted",
-              url: "https://deathmail.ai/",
-            },
-          ],
-        },
-        {
           title: "CubeAuthn",
           text: "Use a Rubik's cube to secure your passkeys. CubeAuthn transforms a Bluetooth-enabled Rubik's cube into a WebAuthn-compatible authenticator by using the cube's physical state to deterministically generate cryptographic keypairs for passkeys",
           photo: CubeAuthn,
@@ -134,6 +123,17 @@ export const Text: TextType = {
             {
               type: "paper",
               url: "https://ieeexplore.ieee.org/document/11280260",
+            },
+          ],
+        },
+        {
+          title: "DeathMail",
+          text: "Send messages after you kick the bucket. End to 𝙩𝙝𝙚 end encryption. DeathMail is the first platform that properly implements end to end encryption with passkey based encryption for the users so they have control over their keys.",
+          photo: DeathMailLogo,
+          links: [
+            {
+              type: "hosted",
+              url: "https://deathmail.ai/",
             },
           ],
         },

@@ -21,6 +21,7 @@ export const articles: Article[] = [
     description:
       "How a stored XSS in my school's learning platform got the head of IT to call me \"the dankest memer ever\" 152 times.",
     publishedAt: new Date("2024-01-23"),
+    header: "header.png",
   },
   {
     slug: "future-proofing-browser-extensions",
