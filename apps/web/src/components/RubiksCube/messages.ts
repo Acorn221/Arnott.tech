@@ -8,10 +8,7 @@ export interface LayerDrag {
 }
 
 /** Which way up everyone's looking at the cube */
-export interface View {
-  yaw: number;
-  pitch: number;
-}
+export type View = [x: number, y: number, z: number, w: number];
 
 export type CubeMessage =
   | { type: "snapshot"; snapshot: CubeSnapshot }
@@ -65,8 +62,14 @@ const isMessage = (value: unknown): value is CubeMessage => {
     case "drag":
       return isLayer(message.drag) && isNumber((message.drag as LayerDrag).angle);
     case "view": {
-      const view = message.view as Unknown<View>;
-      return isOrder(message) && isNumber(view?.yaw) && isNumber(view.pitch);
+      const { view } = message;
+      return (
+        isOrder(message) &&
+        Array.isArray(view) &&
+        view.length === 4 &&
+        view.every(isNumber) &&
+        Math.abs(Math.hypot(...view) - 1) < 0.01
+      );
     }
     default:
       return message?.type === "release";

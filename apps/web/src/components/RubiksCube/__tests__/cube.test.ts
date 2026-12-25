@@ -13,7 +13,7 @@ import {
 } from "../cube";
 import { CubeLog, type Turn } from "../cube-log";
 import { CubeController } from "../CubeController";
-import { decode, encode } from "../messages";
+import { decode, encode, type View } from "../messages";
 import { createDistance, createPieceMesh, PIECES } from "../piece-mesh";
 
 const run = (state: string, moves: Move[]) => moves.reduce(applyMove, state);
@@ -73,7 +73,7 @@ describe("sharing", () => {
       { type: "turn", session: "s", turn: { ...turn, move: { ...R, axis: 3 } } },
       { type: "turn", session: "s", turn: { ...turn, clock: "1" } },
       { type: "drag", drag: { axis: 1, layer: 1, angle: "1" } },
-      { type: "view", clock: 1, by: "a", view: { yaw: 1 } },
+      { type: "view", clock: 1, by: "a", view: [0, 0, 1] },
       { type: "snapshot", snapshot: { ...new CubeLog("a", SOLVED, 1).getSnapshot(), base: "R" } },
     ];
     for (const message of bad) expect(decode(encode(message as never))).toBeNull();
@@ -348,7 +348,7 @@ describe("CubeController", () => {
   it("turns to look the way someone else does, the short way round", () => {
     const { cube, settle } = setup();
     const other = setup().cube;
-    const views: { yaw: number; pitch: number }[] = [];
+    const views: View[] = [];
     other.onView = (view) => views.push(view);
     other.pointerDown(new Vector2(15, 15), 0);
     other.pointerMove(new Vector2(215, 60), 100);
@@ -356,10 +356,29 @@ describe("CubeController", () => {
     while (other.step(1 / 60));
     expect(other.isOrbiting).toBe(false);
 
-    const { yaw, pitch } = views[views.length - 1];
-    cube.setView({ yaw: yaw + Math.PI * 6, pitch });
+    cube.setView(views[views.length - 1]);
     settle();
     expect(cube.orientation.angleTo(other.orientation)).toBeLessThan(0.002);
+  });
+
+  it("follows the pointer whichever way up it is", () => {
+    const { cube } = setup();
+    for (const [x, y] of [[0, 0], [0, 180], [150, 90], [-60, 200]]) {
+      cube.pointerDown(new Vector2(15, 15), 0);
+      cube.pointerMove(new Vector2(15 + x, 15 + y), 100);
+      cube.pointerMove(new Vector2(15 + x, 15 + y), 1000);
+      cube.pointerUp(2000);
+      const before = cube.orientation.clone();
+      cube.pointerDown(new Vector2(15, 15), 3000);
+      cube.pointerMove(new Vector2(55, 15), 3100);
+      cube.pointerMove(new Vector2(55, 15), 4000);
+      cube.pointerUp(5000);
+      const front = new Vector3(0, 0, 1)
+        .applyQuaternion(before.invert())
+        .applyQuaternion(cube.orientation);
+      expect(front.x).toBeGreaterThan(0.2);
+      expect(front.y).toBeCloseTo(0);
+    }
   });
 
   it("drifts until touched, and pauses under the mouse", () => {

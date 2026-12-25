@@ -20,6 +20,7 @@ const DEAD_ZONE_PX = 5;
 const DETENT = 0.3;
 const FLICK_SECONDS = 0.16;
 const VELOCITY_WINDOW_MS = 80;
+const START = { yaw: -1.25, pitch: 0.46 };
 const ORBIT_SPEED = 0.0075;
 const ORBIT_FRICTION = 4;
 const SPRING = { dragged: 1500, remote: 420 };
@@ -138,21 +139,21 @@ export class CubeController {
   private remote: (LayerDrag & { by: string }) | null = null;
   private isFollowing = false;
   private isOurSpin = false;
-  private targetView: View | null = null;
+  private targetView: Quaternion | null = null;
   private solvedTime: number | null = null;
   private assemblyTime: number | null = null;
   private drag: Drag | null = null;
   private queue: Move[] = [];
   private orbitVelocity = new Vector2();
-  private yaw = -1.25;
-  private pitch = 0.46;
 
   constructor(
     public state: string,
     private camera: Camera,
     private getRect: () => DOMRect,
   ) {
-    this.orbit(new Vector2());
+    this.orientation
+      .setFromAxisAngle(axisVector(0), START.pitch)
+      .multiply(new Quaternion().setFromAxisAngle(axisVector(1), START.yaw));
   }
 
   /** Can't be touched while it's coming together or celebrating */
@@ -290,13 +291,8 @@ export class CubeController {
   }
 
   /** Look at the cube the way someone else just turned it */
-  setView({ yaw, pitch }: View) {
-    const nearest = (angle: number, to: number) =>
-      angle + Math.round((to - angle) / (Math.PI * 2)) * Math.PI * 2;
-    this.targetView = {
-      yaw: nearest(yaw, this.yaw),
-      pitch: nearest(pitch, this.pitch),
-    };
+  setView(view: View) {
+    this.targetView = new Quaternion(...view).normalize();
     this.isIdle = false;
     this.orbitVelocity.set(0, 0);
     this.onChange?.();
@@ -320,7 +316,7 @@ export class CubeController {
     this.orbitVelocity.set(0, 0);
     this.isIdle = false;
     this.targetView = null;
-    this.onView?.({ yaw: this.yaw, pitch: this.pitch });
+    this.onView?.(this.orientation.toArray());
     const hit = this.pick(pointer);
     if (hit) this.settle();
     this.drag = hit
@@ -416,7 +412,7 @@ export class CubeController {
     }
 
     if (this.isOurSpin) {
-      this.onView?.({ yaw: this.yaw, pitch: this.pitch });
+      this.onView?.(this.orientation.toArray());
       this.isOurSpin =
         this.drag?.type === "orbit" || this.orbitVelocity.lengthSq() > 0;
     }
@@ -490,13 +486,8 @@ export class CubeController {
 
   private stepView(seconds: number) {
     if (!this.targetView || this.drag) return;
-    const { yaw, pitch } = this.targetView;
-    this.yaw = MathUtils.damp(this.yaw, yaw, VIEW_SPEED, seconds);
-    this.pitch = MathUtils.damp(this.pitch, pitch, VIEW_SPEED, seconds);
-    if (Math.hypot(this.yaw - yaw, this.pitch - pitch) < 0.0005) {
-      this.targetView = null;
-    }
-    this.orbit(new Vector2());
+    this.orientation.slerp(this.targetView, 1 - Math.exp(-VIEW_SPEED * seconds));
+    if (this.orientation.angleTo(this.targetView) < 0.0005) this.targetView = null;
   }
 
   private stepIdle(seconds: number) {
@@ -591,14 +582,21 @@ export class CubeController {
     };
   }
 
-  /** Turntable rotation, so the cube never ends up tilted sideways */
+  /** Follow the pointer whichever way up the cube is, but drift around its own middle */
   private orbit({ x, y }: Vector2) {
-    const isUpsideDown = Math.cos(this.pitch) < 0;
-    this.yaw += isUpsideDown ? -x : x;
-    this.pitch += y;
+    const up = this.isIdle ? this.getUpright() : axisVector(1);
     this.orientation
-      .setFromAxisAngle(axisVector(0), this.pitch)
-      .multiply(new Quaternion().setFromAxisAngle(axisVector(1), this.yaw));
+      .premultiply(new Quaternion().setFromAxisAngle(up, x))
+      .premultiply(new Quaternion().setFromAxisAngle(axisVector(0), y))
+      .normalize();
+  }
+
+  /** Where the cube's most vertical axis points */
+  private getUpright() {
+    const [up] = ([0, 1, 2] as const)
+      .map((axis) => axisVector(axis).applyQuaternion(this.orientation))
+      .sort((a, b) => Math.abs(b.y) - Math.abs(a.y));
+    return up.y < 0 ? up.negate() : up;
   }
 
   private pick(pointer: Vector2): Hit | null {
