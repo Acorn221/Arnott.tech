@@ -44,16 +44,6 @@ declare global {
 const PLAYER_ID = crypto.getRandomValues(new Uint32Array(1))[0];
 const DRAG_BROADCAST_INTERVAL_MS = 16;
 const HOLD_BROADCAST_INTERVAL_MS = 250;
-const TUG_RESULT_MS = 2000;
-
-type TugStatus = "idle" | "pulling" | "tug" | "won" | "lost";
-
-const TUG_LABELS = {
-  pulling: "Someone's pulling!",
-  tug: "Tug of war!",
-  won: "You won!",
-  lost: "You lost your grip!",
-};
 
 /** Welcome spin velocity (radians/second) */
 const WELCOME_SPIN_VELOCITY = 8;
@@ -220,8 +210,6 @@ export const FidgetSpinner = ({
   const currentEventRef = useRef<SpinnerEvent | null>(null);
 
   const tugRef = useRef(new TugOfWar(PLAYER_ID));
-  const [tugStatus, setTugStatus] = useState<TugStatus>("idle");
-  const tugResultUntilRef = useRef(0);
   const lastDragSentRef = useRef({ at: 0, rotation: 0 });
 
   const computeState = useCallback((now: number): SpinnerState => {
@@ -416,19 +404,10 @@ export const FidgetSpinner = ({
 
   const onTugFrame = useCallback(() => {
     const now = Date.now();
-    const holders = tugRef.current.holders(now);
-    const result = tugRef.current.takeResult(now);
-
-    if (result) {
-      tugResultUntilRef.current = now + TUG_RESULT_MS;
-      setTugStatus(result);
-    } else if (now > tugResultUntilRef.current) {
-      const isHolding = holders.includes(PLAYER_ID);
-      const others = holders.length - (isHolding ? 1 : 0);
-      setTugStatus(others === 0 ? "idle" : isHolding ? "tug" : "pulling");
-    }
-
-    return { holders: holders.length, lostGrip: result === "lost" };
+    return {
+      holders: tugRef.current.holders(now).length,
+      lostGrip: tugRef.current.hasLost(now),
+    };
   }, []);
 
   const isSynced = connectionState === "connected";
@@ -494,9 +473,7 @@ export const FidgetSpinner = ({
               className="flex items-center gap-1.5 text-left text-zinc-300 animate-fade-in"
             >
               <span className="w-2 h-2 shrink-0 rounded-full bg-green-500" />
-              {tugStatus !== "idle"
-                ? TUG_LABELS[tugStatus]
-                : peerInfo.total > 0
+              {peerInfo.total > 0
                 ? `Synced with ${peerInfo.total} other${peerInfo.total !== 1 ? "s" : ""}`
                 : "Synced"}
             </span>

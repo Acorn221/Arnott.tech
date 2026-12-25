@@ -12,15 +12,12 @@ interface Hand {
   origin: number;
 }
 
-export type TugResult = "won" | "lost" | null;
-
 /**
  * Everyone holding the spinner pulls on it, and it sits at the average of their hands.
  */
 export class TugOfWar {
   private hands = new Map<number, Hand>();
   private start: number | null = null;
-  private hasWon = false;
 
   constructor(private readonly me: number) {}
 
@@ -31,13 +28,6 @@ export class TugOfWar {
 
     if (event.type === "release") {
       if (previous) {
-        // The loser decides when they've lost, so both sides see the same result.
-        // Allow half a turn, as each side sees the match start at a slightly different point.
-        if (player !== this.me) {
-          this.hasWon =
-            this.isWinning(this.me, now, WIN_ROTATION - TURN / 2) &&
-            !this.isWinning(player, now, 0);
-        }
         previous.held = false;
         previous.timestamp = event.timestamp;
       }
@@ -76,29 +66,18 @@ export class TugOfWar {
     return active.reduce((sum, hand) => sum + hand.rotation, 0) / active.length;
   }
 
-  /** Our result, reported once when the match ends */
-  takeResult(now: number): TugResult {
-    if (this.hasWon) {
-      this.hasWon = false;
-      return "won";
-    }
+  /** Whether the spinner has been dragged far enough against us to lose our grip */
+  hasLost(now: number): boolean {
     this.checkStart(null, now);
+    const mine = this.hands.get(this.me);
     const rotation = this.rotation(now);
-    if (this.start === null || rotation === null) return null;
-    if (!this.holders(now).includes(this.me)) return null;
-    if (Math.abs(rotation - this.start) < WIN_ROTATION) return null;
-    return this.isWinning(this.me, now, 0) ? null : "lost";
-  }
-
-  /** Whether the spinner has moved at least this far the way the player is pulling */
-  private isWinning(player: number, now: number, distance: number) {
-    const hand = this.hands.get(player);
-    const rotation = this.rotation(now);
-    if (!hand || !this.isActive(hand, now)) return false;
+    if (!mine || !this.isActive(mine, now)) return false;
     if (this.start === null || rotation === null) return false;
+
     const moved = rotation - this.start;
     return (
-      Math.abs(moved) >= distance && (hand.rotation - hand.origin) * moved > 0
+      Math.abs(moved) >= WIN_ROTATION &&
+      (mine.rotation - mine.origin) * moved <= 0
     );
   }
 

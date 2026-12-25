@@ -37,7 +37,7 @@ describe("TugOfWar", () => {
     tug.update(ME, drag(ME, 0, 0), 0, 0);
     tug.update(ME, drag(ME, TURN * 5, 1), 0, 1);
     expect(tug.rotation(1)).toBe(TURN * 5);
-    expect(tug.takeResult(1)).toBeNull();
+    expect(tug.hasLost(1)).toBe(false);
   });
 
   it("stays put when both pull equally hard", () => {
@@ -45,28 +45,17 @@ describe("TugOfWar", () => {
     tug.update(ME, drag(ME, 30, 1), 0, 1);
     tug.update(THEM, drag(THEM, -30, 1), 0, 1);
     expect(tug.rotation(1)).toBe(0);
-    expect(tug.takeResult(1)).toBeNull();
+    expect(tug.hasLost(1)).toBe(false);
   });
 
-  it("makes the loser let go, which tells the winner they won", () => {
+  it("makes only the loser let go", () => {
     const [mine, theirs] = [startMatch(ME), startMatch(THEM)];
     for (const tug of [mine, theirs]) {
       tug.update(THEM, drag(THEM, -TURN, 1), 0, 1);
       tug.update(ME, drag(ME, TURN * 5, 1), 0, 1);
     }
-    expect(mine.takeResult(1)).toBeNull();
-    expect(theirs.takeResult(1)).toBe("lost");
-
-    mine.update(THEM, release(THEM, 2), 0, 2);
-    expect(mine.takeResult(2)).toBe("won");
-    expect(mine.takeResult(3)).toBeNull();
-  });
-
-  it("isn't a win if they let go early", () => {
-    const tug = startMatch();
-    tug.update(ME, drag(ME, TURN, 1), 0, 1);
-    tug.update(THEM, release(THEM, 2), 0, 2);
-    expect(tug.takeResult(2)).toBeNull();
+    expect(mine.hasLost(1)).toBe(false);
+    expect(theirs.hasLost(1)).toBe(true);
   });
 
   it("has no loser when both pull the same way", () => {
@@ -74,7 +63,7 @@ describe("TugOfWar", () => {
     for (const tug of [mine, theirs]) {
       tug.update(ME, drag(ME, TURN * 3, 1), 0, 1);
       tug.update(THEM, drag(THEM, TURN * 4, 1), 0, 1);
-      expect(tug.takeResult(1)).toBeNull();
+      expect(tug.hasLost(1)).toBe(false);
     }
   });
 
