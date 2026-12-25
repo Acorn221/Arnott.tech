@@ -25,15 +25,9 @@ import {
 const log = createLogger("sync:signaling");
 const rtcLog = createLogger("sync:webrtc");
 
-// Use VITE_API_URL in production, empty string (relative) in dev
-const API_BASE = import.meta.env.VITE_API_URL || "";
-
 function getWsUrl(signalingUrl?: string): string {
   if (signalingUrl) {
     return signalingUrl;
-  }
-  if (API_BASE) {
-    return API_BASE.replace(/^http/, "ws");
   }
   if (import.meta.env.DEV) {
     return "ws://localhost:8787";
