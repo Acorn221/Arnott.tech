@@ -90,16 +90,18 @@ export class SignalingRoom extends DurableObject<Env> {
 
   /** Without TURN keys (local dev), clients use STUN only */
   private async getIceServers(): Promise<unknown> {
-    const { TURN_KEY_ID, TURN_KEY_API_TOKEN } = this.env;
-    if (!TURN_KEY_ID || !TURN_KEY_API_TOKEN) return undefined;
+    // Values pasted into the dashboard can end in a line break
+    const keyId = this.env.TURN_KEY_ID?.trim();
+    const token = this.env.TURN_KEY_API_TOKEN?.trim();
+    if (!keyId || !token) return undefined;
 
     try {
       const response = await fetch(
-        `https://rtc.live.cloudflare.com/v1/turn/keys/${TURN_KEY_ID}/credentials/generate-ice-servers`,
+        `https://rtc.live.cloudflare.com/v1/turn/keys/${keyId}/credentials/generate-ice-servers`,
         {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${TURN_KEY_API_TOKEN}`,
+            Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ ttl: TURN_TTL_SECONDS }),
