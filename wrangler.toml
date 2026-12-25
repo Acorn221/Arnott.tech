@@ -16,7 +16,7 @@ assets = { directory = "apps/web/dist", binding = "ASSETS", not_found_handling =
 
 # TURN_KEY_API_TOKEN is a secret, set in the Cloudflare dashboard
 [vars]
-TURN_KEY_ID = "aa02c0772baf04c393828dcc8ee55eec"
+TURN_KEY_ID = "ba4896e70da8eaeedee7c229e493edba"
 
 # Durable Object for WebSocket signaling
 [[durable_objects.bindings]]
