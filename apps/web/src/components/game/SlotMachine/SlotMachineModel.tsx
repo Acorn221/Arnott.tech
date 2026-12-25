@@ -2,11 +2,7 @@ import { useGLTF } from "@react-three/drei";
 import { useEffect,useRef } from "react";
 import * as THREE from "three";
 
-import {
-  createMaterials,
-  type GltfMaterialKey,
-  type MaterialMap,
-} from "./materials";
+import { Cabinet } from "./Cabinet";
 import {
   createStaticPartOverrides,
   type StaticPartName,
@@ -34,24 +30,11 @@ const getPartName = (object: THREE.Object3D): string | null => {
   return null;
 };
 
-/** Checks if a string is a valid GLTF material key */
-const isGltfMaterialKey = (
-  key: string,
-  materials: MaterialMap,
-): key is GltfMaterialKey => key in materials;
-
 /** Checks if a string is a valid static part name */
 const isStaticPartName = (
   name: string,
   overrides: StaticPartOverrideMap,
 ): name is StaticPartName => name in overrides;
-
-/** Spinner part names (old style) */
-const SPINNER_PART_NAMES = [
-  "slot-spinner-1",
-  "slot-spinner-2",
-  "slot-spinner-3",
-];
 
 /** Regex to match individual face groups: reel-[1-3]-face-[1-8] (exact match, no occurrence_ prefix) */
 const REEL_FACE_REGEX = /^reel-(\d+)-face-(\d+)$/;
@@ -63,7 +46,6 @@ export const SlotMachineModel = () => {
     setKnobMaterial,
     setDisplayPlate,
     setIndicatorMaterials,
-    setFaceplateMaterial,
     setReelFaceObjects,
     setShareButton,
     setShareButtonMaterial,
@@ -73,23 +55,19 @@ export const SlotMachineModel = () => {
     isInitialized,
   } = useSlotMachine();
 
-  const materialsRef = useRef<MaterialMap | null>(null);
   const staticOverridesRef = useRef<StaticPartOverridesResult | null>(null);
   const groupRef = useRef<THREE.Group>(null);
   const handlePivotRef = useRef<THREE.Group | null>(null);
   const spinnerPivotsRef = useRef<Record<string, THREE.Object3D> | null>(null);
   const hasInitializedMaterials = useRef(false);
 
-  const { scene } = useGLTF("/tech-stack-slot-machine.glb");
+  const { scene } = useGLTF("/tech-stack-slot-machine.glb", false);
 
   // Initialize static materials (non-spinner parts)
   useEffect(() => {
     if (hasInitializedMaterials.current) return;
 
     // Create materials once
-    if (!materialsRef.current) {
-      materialsRef.current = createMaterials();
-    }
     if (!staticOverridesRef.current) {
       staticOverridesRef.current = createStaticPartOverrides();
       setKnobMaterial(staticOverridesRef.current.knobMaterial);
@@ -97,50 +75,19 @@ export const SlotMachineModel = () => {
       setIndicatorMaterials(staticOverridesRef.current.indicatorMaterials);
       setSpinButtonMaterial(staticOverridesRef.current.spinButtonMaterial);
       setShareButtonMaterial(staticOverridesRef.current.shareButtonMaterial);
-      setFaceplateMaterial(staticOverridesRef.current.faceplateMaterial);
     }
 
-    const materials = materialsRef.current;
     const { overrides: staticOverrides } = staticOverridesRef.current;
 
     // Apply materials to non-spinner meshes
     scene.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
 
-      const material = (
-        Array.isArray(object.material) ? object.material[0] : object.material
-      ) as THREE.Material | undefined;
-      const materialKey = material?.name as GltfMaterialKey;
+      // Reel faces get dynamic textures instead
       const partName = getPartName(object);
+      if (!partName || !isStaticPartName(partName, staticOverrides)) return;
 
-      object.userData.materialKey = materialKey;
-      object.userData.partName = partName;
-
-      // Skip spinner parts - they get dynamic textures
-      if (partName && SPINNER_PART_NAMES.includes(partName)) {
-        return;
-      }
-
-      // Skip individual reel faces - they get dynamic textures
-      // Check if this mesh is inside a reel face group
-      let isReelFace = false;
-      let parent = object.parent;
-      while (parent) {
-        if (REEL_FACE_REGEX.test(parent.name)) {
-          isReelFace = true;
-          break;
-        }
-        parent = parent.parent;
-      }
-      if (isReelFace) return;
-
-      // Apply static override or base material
-      if (partName && isStaticPartName(partName, staticOverrides)) {
-        object.material = staticOverrides[partName];
-      } else if (isGltfMaterialKey(materialKey, materials)) {
-        object.material = materials[materialKey];
-      }
-
+      object.material = staticOverrides[partName];
       object.castShadow = true;
       object.receiveShadow = true;
     });
@@ -153,7 +100,6 @@ export const SlotMachineModel = () => {
     setIndicatorMaterials,
     setSpinButtonMaterial,
     setShareButtonMaterial,
-    setFaceplateMaterial,
   ]);
 
   // Apply dynamic reel textures when initialized
@@ -305,9 +251,10 @@ export const SlotMachineModel = () => {
 
   return (
     <group ref={groupRef} rotation={[-Math.PI / 2, 0, 0]}>
+      <Cabinet />
       <primitive object={scene} />
     </group>
   );
 };
 
-useGLTF.preload("/tech-stack-slot-machine.glb");
+useGLTF.preload("/tech-stack-slot-machine.glb", false);

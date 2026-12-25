@@ -1,14 +1,15 @@
-import { BakeShadows,Environment, OrbitControls } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
-import { EffectComposer, Vignette } from "@react-three/postprocessing";
+import { Environment, Lightformer } from "@react-three/drei";
+import { Canvas, useThree } from "@react-three/fiber";
 import {
   type HTMLAttributes,
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { Vector3 } from "three";
 
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { addSpins, selectGamblingMultiplier,selectGamblingUnlocked, selectSpinCount, spendSpins } from "@/store/slices/gameSlice";
@@ -17,6 +18,37 @@ import { calculateSpinsWon,SPIN_COST } from "./config/gambling";
 import { InteractiveSlotMachine } from "./InteractiveSlotMachine";
 import { ShareDialog } from "./ShareDialog";
 import { SlotMachineProvider, type SpinResult } from "./SlotMachineContext";
+
+const STUDIO: {
+  position: [number, number, number];
+  scale: [number, number];
+  intensity: number;
+}[] = [
+  // Either side of straight up, which is what the sloped front reflects
+  { position: [0, 7, -2.5], scale: [9, 1.6], intensity: 4 },
+  { position: [0, 5.5, 6.5], scale: [9, 0.5], intensity: 3.5 },
+  { position: [0, 3, 8], scale: [7, 0.5], intensity: 2.5 },
+  { position: [-7, 1, 3], scale: [1.2, 7], intensity: 3.5 },
+  { position: [7, 1, 2], scale: [1.2, 7], intensity: 3 },
+  // Dim and wide, so the chrome isn't black between the lights
+  { position: [0, 3, 9], scale: [14, 4], intensity: 0.4 },
+  { position: [0, -5, 7], scale: [14, 6], intensity: 0.2 },
+];
+
+/** Keeps the whole machine in view, however wide the canvas is */
+const Framing = () => {
+  const camera = useThree((state) => state.camera);
+  const { width, height } = useThree((state) => state.size);
+
+  useLayoutEffect(() => {
+    const middle = new Vector3(0.08, -0.23, 0);
+    const distance = Math.max(2.65, (2.75 * height) / width);
+    camera.position.set(0, 0.24, 1).setLength(distance).add(middle);
+    camera.lookAt(middle);
+  }, [camera, width, height]);
+
+  return null;
+};
 
 /** Main component with Canvas - Provider is INSIDE Canvas for R3F compatibility */
 export const TechStackSlotMachine = ({
@@ -137,15 +169,10 @@ export const TechStackSlotMachine = ({
     <div {...props} data-slot-machine>
       <Canvas
         ref={canvasRef}
-        camera={{
-          position: [0, 0.15, 1.8],
-          fov: 55,
-          near: 0.1,
-          far: 100,
-        }}
+        camera={{ fov: 25 }}
         shadows
-        dpr={[1, 1.5]}
-        gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }}
+        dpr={[1.5, 2]}
+        gl={{ antialias: true, preserveDrawingBuffer: true, toneMappingExposure: 1.1 }}
       >
         {/* Provider MUST be inside Canvas for R3F reconciler */}
         <SlotMachineProvider
@@ -158,68 +185,39 @@ export const TechStackSlotMachine = ({
           freeSpinPending={freeSpinPending}
           onFreeSpinConsumed={handleFreeSpinConsumed}
         >
-          <Environment files="/empty_warehouse_01_1k.hdr" background={false} />
-
-          {/* Key light - main front light */}
+          <Framing />
+          <hemisphereLight args={["#ffffff", "#8a90a0", 1]} />
+          <Environment resolution={512} frames={1}>
+            {STUDIO.map(({ position, scale, intensity }) => (
+              <Lightformer
+                key={position.join()}
+                form="rect"
+                position={position}
+                scale={scale}
+                intensity={intensity}
+                target={[0, 0, 0]}
+              />
+            ))}
+          </Environment>
           <spotLight
-            position={[3, 4, 5]}
-            angle={0.4}
-            penumbra={0.5}
-            intensity={0.8}
-            color="#fff8f0"
             castShadow
+            position={[-1.6, 2.6, 3]}
+            intensity={30}
+            color="#fff4e6"
+            angle={0.4}
+            penumbra={1}
             shadow-mapSize={[2048, 2048]}
-            decay={0}
-          />
-
-          {/* Fill light - softer side light */}
-          <spotLight
-            position={[-4, 2, 3]}
-            angle={0.5}
-            penumbra={0.8}
-            intensity={0.3}
-            color="#e0f0ff"
-            decay={0}
-          />
-
-          {/* Rim light - back highlight */}
-          <pointLight
-            position={[0, 3, -3]}
-            intensity={0.2}
-            color="#ffd700"
-            decay={0}
-          />
-
-          {/* Bottom accent light for casino glow effect */}
-          <pointLight
-            position={[0, -1, 2]}
-            intensity={0.15}
-            color="#00FF88"
-            decay={0}
-          />
-
-          {/* Locks the camera where we want it */}
-          <OrbitControls
-            enableZoom={false}
-            enablePan={false}
-            enableRotate={false}
-            minPolarAngle={Math.PI / 2.5}
-            maxPolarAngle={Math.PI / 2.5}
+            shadow-camera-near={2}
+            shadow-camera-far={7}
+            shadow-bias={-0.0004}
+            shadow-normalBias={0.004}
+            shadow-radius={5}
           />
 
           {/* Scene content */}
           <Suspense fallback={null}>
             <InteractiveSlotMachine position={[0, 0, 0]} scale={25} />
           </Suspense>
-
-          {/* Bake shadows for performance */}
-          <BakeShadows />
-
-          {/* Post-processing effects */}
-          <EffectComposer multisampling={8}>
-            {/* Vignette - darkens edges for cinematic focus */}
-            <Vignette offset={0.3} darkness={0.5} />
-          </EffectComposer>
         </SlotMachineProvider>
       </Canvas>
 

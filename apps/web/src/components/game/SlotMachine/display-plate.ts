@@ -18,14 +18,16 @@ export interface DisplayPlateConfig {
   emoji?: string;
 }
 
+const AMBER = "#ffab2e";
+
 const defaultConfig: Required<DisplayPlateConfig> = {
   text: "SPIN TO WIN!",
   subText: "",
   fontSize: 58,
-  fontFamily: '"Arial Black", "Impact", sans-serif',
-  textColor: "#FFFFFF",
+  fontFamily: '"IBM Plex Mono", monospace',
+  textColor: AMBER,
   subTextColor: "#888888",
-  backgroundColor: "#0a0a0a",
+  backgroundColor: "#000000",
   emoji: "",
 };
 
@@ -60,13 +62,16 @@ export class DynamicDisplayPlate {
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.anisotropy = 16;
 
-    // Less reflective material - reduces bloom pickup
+    this.texture.colorSpace = THREE.SRGBColorSpace;
+
     this.material = new THREE.MeshPhysicalMaterial({
-      map: this.texture,
-      metalness: 0,
-      roughness: 0.8,
-      emissive: new THREE.Color("#000000"),
-      emissiveIntensity: 0,
+      color: "#050404",
+      emissive: "#ffffff",
+      emissiveMap: this.texture,
+      emissiveIntensity: 2.2,
+      roughness: 0.3,
+      clearcoat: 1,
+      clearcoatRoughness: 0.05,
     });
 
     this.render();
@@ -95,16 +100,6 @@ export class DynamicDisplayPlate {
     this.config.textColor = color;
     this.config.emoji = emoji;
 
-    // Subtle glow - reduced intensity to avoid bloom
-    this.material.emissive = new THREE.Color(color);
-    let glowIntensity = 0;
-    if (score > 70) {
-      glowIntensity = 0.15;
-    } else if (score > 40) {
-      glowIntensity = 0.05;
-    }
-    this.material.emissiveIntensity = glowIntensity;
-
     this.render();
   }
 
@@ -114,11 +109,10 @@ export class DynamicDisplayPlate {
     this.spinsWon = null;
     this.config.text = gamblingEnabled ? `COST: ${formatNumber(spinCost)} SPINS` : "SPIN TO WIN!";
     this.config.subText = "";
-    this.config.textColor = gamblingEnabled ? "#FFD700" : "#FFFFFF";
+    this.config.textColor = AMBER;
     this.config.subTextColor = "#888888";
     this.config.fontSize = gamblingEnabled ? 48 : 58;
     this.config.emoji = "";
-    this.material.emissiveIntensity = 0;
     this.render();
   }
 
@@ -127,10 +121,8 @@ export class DynamicDisplayPlate {
     this.isScoreMode = false;
     this.config.text = "SPINNING...";
     this.config.subText = "";
-    this.config.textColor = "#00FF88";
+    this.config.textColor = AMBER;
     this.config.fontSize = 54;
-    this.material.emissive = new THREE.Color("#00FF88");
-    this.material.emissiveIntensity = 0.1;
     this.render();
   }
 
@@ -141,8 +133,6 @@ export class DynamicDisplayPlate {
     this.config.subText = "";
     this.config.textColor = "#FF4444";
     this.config.fontSize = 44;
-    this.material.emissive = new THREE.Color("#FF4444");
-    this.material.emissiveIntensity = 0.2;
     this.render();
   }
 
@@ -186,17 +176,22 @@ export class DynamicDisplayPlate {
         ctx.shadowOffsetY = 2;
         ctx.fillStyle = textColor;
         ctx.fillText(`${emoji} ${scoreText}`, 16, height / 2);
+        ctx.strokeStyle = textColor;
+        ctx.lineWidth = 2;
+        ctx.strokeText(scoreText, 16 + ctx.measureText(`${emoji} `).width, height / 2);
         ctx.restore();
 
         // Right side: label
         ctx.save();
-        ctx.font = `bold 28px ${fontFamily}`;
+        ctx.font = `bold 34px ${fontFamily}`;
         ctx.textAlign = "right";
         ctx.textBaseline = "middle";
         ctx.shadowColor = "rgba(0,0,0,0.3)";
         ctx.shadowBlur = 2;
         ctx.fillStyle = textColor;
         ctx.fillText(this.scoreLabel, width - 16, height / 2);
+        ctx.strokeStyle = textColor;
+        ctx.strokeText(this.scoreLabel, width - 16, height / 2);
         ctx.restore();
       }
     } else {
@@ -211,9 +206,17 @@ export class DynamicDisplayPlate {
       ctx.shadowBlur = 4;
       ctx.shadowOffsetY = 2;
       ctx.fillStyle = textColor;
+      ctx.strokeStyle = textColor;
+      ctx.lineWidth = 2.5;
       ctx.fillText(text, width / 2, height / 2);
+      ctx.strokeText(text, width / 2, height / 2);
       ctx.restore();
     }
+
+    // The gaps between the lights
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    for (let x = 0; x < width; x += 5) ctx.fillRect(x, 0, 1.5, height);
+    for (let y = 0; y < height; y += 5) ctx.fillRect(0, y, width, 1.5);
 
     this.texture.needsUpdate = true;
   }

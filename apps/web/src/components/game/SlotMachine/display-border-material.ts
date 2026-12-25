@@ -31,13 +31,12 @@ export class AnimatedGlowBorderMaterial {
     const needsTransparency =
       this.config.minOpacity < 1.0 || this.config.maxOpacity < 1.0;
 
-    // Dark base color, strong emissive glow
     this.material = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color("#050505"), // Very dark base - glow comes from emissive
-      emissive: new THREE.Color(this.config.color),
-      emissiveIntensity: this.config.maxIntensity,
-      metalness: 0.1,
-      roughness: 0.3,
+      color: this.config.color,
+      emissive: this.config.color,
+      roughness: 0.25,
+      clearcoat: 1,
+      clearcoatRoughness: 0.05,
       transparent: needsTransparency,
       opacity: this.config.maxOpacity,
     });

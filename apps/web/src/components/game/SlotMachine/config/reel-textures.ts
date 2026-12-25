@@ -55,9 +55,7 @@ interface PrerenderedTexture {
   texture: THREE.CanvasTexture;
 }
 
-// Two pools: one for even backgrounds, one for odd backgrounds
-const texturePoolEven = new Map<string, PrerenderedTexture>();
-const texturePoolOdd = new Map<string, PrerenderedTexture>();
+const texturePool = new Map<string, PrerenderedTexture>();
 let texturePoolInitialized = false;
 let texturePoolInitializing = false;
 
@@ -74,29 +72,12 @@ export const initializeTexturePool = async (): Promise<void> => {
   // Load all images first
   sharedLoadedImages = await preloadImages(ALL_TECHNOLOGIES);
 
-  // Generate textures for each technology (both backgrounds)
   for (const tech of ALL_TECHNOLOGIES) {
-    // Even background
-    const canvasEven = document.createElement("canvas");
-    canvasEven.width = TEXTURE_SIZE;
-    canvasEven.height = TEXTURE_SIZE;
-    const ctxEven = canvasEven.getContext("2d")!;
-    drawFaceTexture(ctxEven, tech, sharedLoadedImages, 0);
-    const textureEven = new THREE.CanvasTexture(canvasEven);
-    textureEven.anisotropy = 16;
-    textureEven.needsUpdate = true;
-    texturePoolEven.set(tech.name, { texture: textureEven });
-
-    // Odd background
-    const canvasOdd = document.createElement("canvas");
-    canvasOdd.width = TEXTURE_SIZE;
-    canvasOdd.height = TEXTURE_SIZE;
-    const ctxOdd = canvasOdd.getContext("2d")!;
-    drawFaceTexture(ctxOdd, tech, sharedLoadedImages, 1);
-    const textureOdd = new THREE.CanvasTexture(canvasOdd);
-    textureOdd.anisotropy = 16;
-    textureOdd.needsUpdate = true;
-    texturePoolOdd.set(tech.name, { texture: textureOdd });
+    const canvas = document.createElement("canvas");
+    canvas.width = TEXTURE_SIZE;
+    canvas.height = TEXTURE_SIZE;
+    drawFaceTexture(canvas.getContext("2d")!, tech, sharedLoadedImages);
+    texturePool.set(tech.id, { texture: createFaceTexture(canvas) });
   }
 
   texturePoolInitialized = true;
@@ -104,19 +85,13 @@ export const initializeTexturePool = async (): Promise<void> => {
 
   const elapsed = performance.now() - startTime;
   log.info("Texture pool initialized", {
-    count: ALL_TECHNOLOGIES.length * 2,
+    count: ALL_TECHNOLOGIES.length,
     timeMs: elapsed.toFixed(1),
   });
 };
 
 /** Get pre-rendered texture for a technology */
-const getPrerenderedTexture = (
-  tech: Technology,
-  faceIndex: number,
-): PrerenderedTexture | undefined => {
-  const pool = faceIndex % 2 === 0 ? texturePoolEven : texturePoolOdd;
-  return pool.get(tech.name);
-};
+const getPrerenderedTexture = (tech: Technology) => texturePool.get(tech.id);
 
 // ============================================================================
 // Texture Creation
@@ -149,47 +124,70 @@ const preloadImages = async (
   return loadedImages;
 };
 
+/** White logos would vanish on the paper */
+const isPale = (img: HTMLImageElement) => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 24;
+  canvas.height = 24;
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(img, 0, 0, 24, 24);
+  const { data } = ctx.getImageData(0, 0, 24, 24);
+  let [light, total] = [0, 0];
+  for (let i = 0; i < data.length; i += 4) {
+    light += (Math.min(data[i], data[i + 1], data[i + 2]) * data[i + 3]) / 255;
+    total += data[i + 3];
+  }
+  return total > 0 && light / total > 0.85;
+};
+
+/** Size of a face in the model, in hundredths of a millimetre */
+const FACE = { width: 762, height: 486 };
+
 /** Draw a single technology on a face canvas */
 const drawFaceTexture = (
   ctx: CanvasRenderingContext2D,
   tech: Technology,
   loadedImages: Map<string, HTMLImageElement>,
-  faceIndex: number,
 ) => {
-  // Dark background (alternating slightly for visibility)
-  ctx.fillStyle = faceIndex % 2 === 0 ? "#1a1a1a" : "#222222";
-  ctx.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
+  ctx.save();
+  ctx.scale(TEXTURE_SIZE / FACE.width, TEXTURE_SIZE / FACE.height);
+  ctx.fillStyle = "#f3ead7";
+  ctx.fillRect(0, 0, FACE.width, FACE.height);
 
-  // Icon - draw with original colors
   const img = loadedImages.get(tech.id);
   if (img) {
-    const iconWidth = TEXTURE_SIZE * 0.5;
-    const iconHeight = TEXTURE_SIZE * 0.65;
-
-    ctx.save();
-    ctx.translate(TEXTURE_SIZE / 2, TEXTURE_SIZE / 2);
-    ctx.rotate(-Math.PI / 2);
-    ctx.drawImage(img, -iconWidth / 2, -iconHeight / 2, iconWidth, iconHeight);
-    ctx.restore();
+    const [width, height] = [img.naturalWidth || 1, img.naturalHeight || 1];
+    const scale = Math.min(420 / width, 270 / height);
+    if (isPale(img)) ctx.filter = "brightness(0.2)";
+    ctx.drawImage(
+      img,
+      (FACE.width - width * scale) / 2,
+      195 - (height * scale) / 2,
+      width * scale,
+      height * scale,
+    );
+    ctx.filter = "none";
   }
 
-  // Tech name at bottom
-  ctx.save();
-  ctx.translate(TEXTURE_SIZE / 2, TEXTURE_SIZE - 40);
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 32px Arial, sans-serif";
+  ctx.fillStyle = "#2b211c";
+  ctx.font = "bold 74px Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(tech.shortName, 0, 0);
+  ctx.fillText(tech.shortName, FACE.width / 2, 408, FACE.width - 80);
   ctx.restore();
+};
+
+const createFaceTexture = (canvas: HTMLCanvasElement) => {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 16;
+  return texture;
 };
 
 /** Create a single face material */
 const createFaceMaterial = (
   tech: Technology,
   loadedImages: Map<string, HTMLImageElement>,
-  faceIndex: number,
 ): FaceMaterial => {
   const canvas = document.createElement("canvas");
   canvas.width = TEXTURE_SIZE;
@@ -197,23 +195,20 @@ const createFaceMaterial = (
   const context = canvas.getContext("2d")!;
 
   // Draw the tech icon
-  drawFaceTexture(context, tech, loadedImages, faceIndex);
+  drawFaceTexture(context, tech, loadedImages);
 
   // Create texture
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.anisotropy = 16;
-  texture.needsUpdate = true;
+  const texture = createFaceTexture(canvas);
 
   // Use pre-rendered texture if available
-  const prerendered = getPrerenderedTexture(tech, faceIndex);
+  const prerendered = getPrerenderedTexture(tech);
 
   // Create material
   const material = new THREE.MeshStandardMaterial({
     map: prerendered?.texture ?? texture,
-    metalness: 0,
-    roughness: 1,
-    color: 0xffffff,
-    envMapIntensity: 0,
+    color: "#dddddd",
+    roughness: 0.75,
+    envMapIntensity: 0.4,
   });
 
   return {
@@ -281,9 +276,7 @@ export const createReelTextureManager = async (
   const currentTechs = pickUniqueIconTechs(allTechs, FACES_PER_REEL);
   const loadedImages = await preloadImages(allTechs);
 
-  const faces = currentTechs.map((tech, i) =>
-    createFaceMaterial(tech, loadedImages, i),
-  );
+  const faces = currentTechs.map((tech) => createFaceMaterial(tech, loadedImages));
 
   return {
     faces,
@@ -303,7 +296,7 @@ export const updateReelFace = (
   if (!face) return;
 
   // Use pre-rendered texture if available (swap reference - no canvas ops)
-  const prerendered = getPrerenderedTexture(tech, faceIndex);
+  const prerendered = getPrerenderedTexture(tech);
   if (prerendered) {
     face.material.map = prerendered.texture;
     face.material.needsUpdate = true;
@@ -311,7 +304,7 @@ export const updateReelFace = (
     manager.currentTechs[faceIndex] = tech;
   } else {
     // Fallback: draw texture (happens before pool is initialized)
-    drawFaceTexture(face.context, tech, manager.loadedImages, faceIndex);
+    drawFaceTexture(face.context, tech, manager.loadedImages);
     face.currentTech = tech;
     face.texture.needsUpdate = true;
     manager.currentTechs[faceIndex] = tech;

@@ -1,5 +1,5 @@
 import { type ThreeElements, useFrame, useThree } from "@react-three/fiber";
-import { Suspense, useCallback, useEffect,useRef } from "react";
+import { useCallback, useEffect,useRef } from "react";
 import type * as THREE from "three";
 import { type Group } from "three";
 
@@ -18,7 +18,6 @@ import {
 import { useSlotMachine } from "./SlotMachineContext";
 import { SlotMachineModel } from "./SlotMachineModel";
 import { soundManager } from "./sounds";
-import { TechLabels } from "./TechLabels";
 import { useSlotMachineHandle } from "./useSlotMachineHandle";
 
 type InteractiveSlotMachineProps = ThreeElements["group"] & {
@@ -278,7 +277,6 @@ export const InteractiveSlotMachine = ({
     }
 
     // Indicator animation
-    // Note: Keep emissiveIntensity above bloom threshold (0.3) to prevent flash
     const indicators = indicatorMaterialsRef.current;
     // Optimization 2: Skip frames for idle/settled states (subtle animations)
     indicatorFrameSkip.current++;
@@ -290,21 +288,16 @@ export const InteractiveSlotMachine = ({
       const t = indicatorTimeRef.current;
 
       if (isSpinningRef.current) {
-        // Fast pulsing during spin - rainbow chase effect
         indicators.forEach((mat, i) => {
-          const phase = t * 6 + i * 0.5;
-          const intensity = 0.6 + Math.sin(phase) * 0.2; // Range: 0.4-0.8
-          mat.emissiveIntensity = intensity;
-          // Cycle through colors
-          const hue = (t * 0.3 + i * 0.25) % 1;
-          mat.emissive.setHSL(hue, 1, 0.5);
-          mat.color.setHSL(hue, 1, 0.5);
+          mat.emissiveIntensity = 0.4 + Math.max(0, Math.sin(t * 9 - i * 1.5)) * 2;
+          mat.emissive.setHSL(0.09, 1, 0.5);
+          mat.color.setHSL(0.09, 1, 0.5);
         });
       } else if (lastResult) {
         // Settled state - glow based on score (Optimization 3: use cached hue)
         const hue = settledHueRef.current;
         indicators.forEach((mat) => {
-          const pulse = 0.5 + Math.sin(t * 1.2) * 0.15; // Range: 0.35-0.65
+          const pulse = 1.2 + Math.sin(t * 1.2) * 0.3;
           mat.emissiveIntensity = pulse;
           mat.emissive.setHSL(hue, 1, 0.5);
           mat.color.setHSL(hue, 1, 0.6);
@@ -313,7 +306,7 @@ export const InteractiveSlotMachine = ({
         // Idle state - gentle orange pulse
         indicators.forEach((mat, i) => {
           const phase = t * 0.8 + i * 0.4;
-          const intensity = 0.5 + Math.sin(phase) * 0.1; // Range: 0.4-0.6
+          const intensity = 0.35 + Math.sin(phase) * 0.1;
           mat.emissiveIntensity = intensity;
           mat.emissive.setHSL(0.08, 1, 0.5); // Orange
           mat.color.setHSL(0.08, 1, 0.5);
@@ -321,11 +314,11 @@ export const InteractiveSlotMachine = ({
       }
     }
 
-    // RGB button animations - BOTH are share buttons, only glow when there's a result
+    // Button animations - BOTH are share buttons, only glow when there's a result
     // Optimization 4: Only update button animations when there's a result or press animation
     const hasResult = lastResult !== null;
 
-    // LEFT SHARE BUTTON - RGB cycle
+    // LEFT SHARE BUTTON
     const spinButton = spinButtonRef.current;
     const spinButtonMaterial = spinButtonMaterialRef.current;
     if (spinButton && spinButtonMaterial) {
@@ -338,19 +331,13 @@ export const InteractiveSlotMachine = ({
         spinButtonDimmed.current = false;
 
         if (!isSpinButtonPressed.current) {
-          // RGB rainbow cycle (toned down)
           buttonGlowTime.current += delta;
-          const rgbTime = buttonGlowTime.current;
-          const hue = (rgbTime * 0.3) % 1;
-          const pulse = 0.8 + Math.sin(rgbTime * 4) * 0.4;
-          spinButtonMaterial.material.emissive.setHSL(hue, 0.9, 0.4);
-          spinButtonMaterial.material.color.setHSL(hue, 0.7, 0.3);
-          spinButtonMaterial.material.emissiveIntensity = pulse;
+          spinButtonMaterial.material.emissiveIntensity =
+            0.8 + Math.sin(buttonGlowTime.current * 3) * 0.3;
         }
       } else if (!spinButtonDimmed.current) {
         // Dim when no result - only set once
         spinButtonMaterial.material.emissiveIntensity = 0;
-        spinButtonMaterial.material.color.set("#1a1a1a");
         spinButtonDimmed.current = true;
       }
 
@@ -372,7 +359,7 @@ export const InteractiveSlotMachine = ({
       }
     }
 
-    // RIGHT SHARE BUTTON - RGB cycle offset by 0.5 (opposite colors)
+    // RIGHT SHARE BUTTON
     const shareButton = shareButtonRef.current;
     const shareButtonMaterial = shareButtonMaterialRef.current;
     if (shareButton && shareButtonMaterial) {
@@ -385,18 +372,12 @@ export const InteractiveSlotMachine = ({
         shareButtonDimmed.current = false;
 
         if (!isShareButtonPressed.current) {
-          // RGB rainbow cycle - offset by 0.5 for opposite colors (toned down)
-          const rgbTime = buttonGlowTime.current;
-          const hue = (rgbTime * 0.3 + 0.5) % 1;
-          const pulse = 0.8 + Math.sin(rgbTime * 4) * 0.4;
-          shareButtonMaterial.material.emissive.setHSL(hue, 0.9, 0.4);
-          shareButtonMaterial.material.color.setHSL(hue, 0.7, 0.3);
-          shareButtonMaterial.material.emissiveIntensity = pulse;
+          shareButtonMaterial.material.emissiveIntensity =
+            0.8 + Math.sin(buttonGlowTime.current * 3) * 0.3;
         }
       } else if (!shareButtonDimmed.current) {
         // Dim when no result - only set once
         shareButtonMaterial.material.emissiveIntensity = 0;
-        shareButtonMaterial.material.color.set("#1a1a1a");
         shareButtonDimmed.current = true;
       }
 
@@ -462,10 +443,6 @@ export const InteractiveSlotMachine = ({
       {...props}
     >
       <SlotMachineModel />
-      {/* Suspense boundary prevents Text3D font loading from flashing the whole scene */}
-      <Suspense fallback={null}>
-        <TechLabels />
-      </Suspense>
     </group>
   );
 };
