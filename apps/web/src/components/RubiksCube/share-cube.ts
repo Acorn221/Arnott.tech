@@ -1,0 +1,138 @@
+import { SignalingTransport } from "@/lib/sync/transports/signaling";
+
+import { isState, scramble } from "./cube";
+import { CubeLog, isAfter } from "./cube-log";
+import type { CubeController } from "./CubeController";
+import { type CubeMessage, decode, encode, type LayerDrag, type View } from "./messages";
+
+const SEND_INTERVAL_MS = 33;
+/** How long to wait for someone already here before using the saved cube */
+const PEER_WAIT_MS = 2000;
+/** Started without the server, so any other session is better */
+const OFFLINE = Number.MAX_SAFE_INTEGER;
+
+/**
+ * Share the cube with everyone else on the page, directly between browsers.
+ * The server only keeps the last state, for whoever comes next.
+ */
+export const shareCube = (controller: CubeController) => {
+  const player = crypto.randomUUID().slice(0, 8);
+  const transport = new SignalingTransport({ roomId: "cube" });
+  let log: CubeLog | null = null;
+  let isOffline = false;
+  let lastView = { clock: 0, by: "" };
+  let nextDrag: LayerDrag | null = null;
+  let nextView: View | null = null;
+  let sendTimer: ReturnType<typeof setTimeout> | undefined;
+  let waitTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const send = (message: CubeMessage) => transport.broadcast(encode(message));
+
+  const showState = () => {
+    if (!log) return;
+    clearTimeout(waitTimer);
+    waitTimer = undefined;
+    controller.setState(log.state);
+  };
+
+  const flush = () => {
+    sendTimer = undefined;
+    if (nextView && log) {
+      lastView = { clock: log.tick(), by: player };
+      send({ type: "view", view: nextView, ...lastView });
+    }
+    if (nextDrag) send({ type: "drag", drag: nextDrag });
+    nextView = null;
+    nextDrag = null;
+  };
+  const sendSoon = () => {
+    sendTimer ??= setTimeout(flush, SEND_INTERVAL_MS);
+  };
+
+  const save = () => {
+    if (log && !waitTimer) transport.save(log.state);
+  };
+  const saveIfHidden = () => {
+    if (document.visibilityState === "hidden") save();
+  };
+
+  const receive = (peer: string, message: CubeMessage) => {
+    switch (message.type) {
+      case "snapshot":
+        log?.merge(message.snapshot);
+        showState();
+        break;
+      case "turn":
+        if (log?.sessionId === message.session) {
+          controller.play(log.receive(message.turn), peer);
+        }
+        break;
+      case "drag":
+        controller.follow(message.drag, peer);
+        break;
+      case "release":
+        controller.unfollow(peer);
+        break;
+      case "view":
+        log?.observe(message.clock);
+        if (controller.isOrbiting || !isAfter(message, lastView)) break;
+        lastView = { clock: message.clock, by: message.by };
+        controller.setView(message.view);
+        break;
+    }
+  };
+
+  transport.onWelcome = ({ saved, time, peers }) => {
+    if (log && !isOffline) return;
+    isOffline = false;
+    log = new CubeLog(player, isState(saved) ? saved : scramble(), time);
+    if (peers.length === 0) showState();
+    else waitTimer = setTimeout(showState, PEER_WAIT_MS);
+  };
+  transport.onStateChange = (state) => {
+    if (state !== "disconnected" || log) return;
+    isOffline = true;
+    log = new CubeLog(player, scramble(), OFFLINE);
+    showState();
+  };
+  transport.onPeerReachable = (peer) => {
+    if (!log) return;
+    const message = { type: "snapshot" as const, snapshot: log.getSnapshot() };
+    transport.send(peer, encode(message));
+  };
+  transport.onPeerUnreachable = (peer) => controller.unfollow(peer);
+  transport.onReceive = (peer, data) => {
+    const message = decode(data);
+    if (message) receive(peer, message);
+  };
+
+  controller.onMove = (move) => {
+    nextDrag = null;
+    if (log) send({ type: "turn", session: log.sessionId, turn: log.add(move) });
+  };
+  controller.onDrag = (drag) => {
+    nextDrag = drag;
+    if (drag) sendSoon();
+    else send({ type: "release" });
+  };
+  controller.onView = (view) => {
+    nextView = view;
+    sendSoon();
+  };
+
+  window.addEventListener("pagehide", save);
+  document.addEventListener("visibilitychange", saveIfHidden);
+  transport.connect().catch(() => undefined);
+
+  return () => {
+    save();
+    window.removeEventListener("pagehide", save);
+    document.removeEventListener("visibilitychange", saveIfHidden);
+    clearTimeout(sendTimer);
+    clearTimeout(waitTimer);
+    controller.onMove = null;
+    controller.onDrag = null;
+    controller.onView = null;
+    void transport.disconnect();
+  };
+};

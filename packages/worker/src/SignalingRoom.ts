@@ -21,6 +21,7 @@ interface Env {
   TURN_KEY_API_TOKEN?: string;
 }
 
+const MAX_SAVED_LENGTH = 1000;
 const TURN_TTL_SECONDS = 24 * 60 * 60;
 
 /**
@@ -29,6 +30,14 @@ const TURN_TTL_SECONDS = 24 * 60 * 60;
  */
 export class SignalingRoom extends DurableObject<Env> {
   private sessions: Map<string, { ws: WebSocket; peerId: string }> = new Map();
+  private saved: string | undefined;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    void ctx.blockConcurrencyWhile(async () => {
+      this.saved = await ctx.storage.get<string>("saved");
+    });
+  }
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
@@ -70,15 +79,17 @@ export class SignalingRoom extends DurableObject<Env> {
     server.addEventListener("close", () => {
       this.sessions.delete(peerId);
       this.broadcast({ type: "peer-left", peerId }, peerId);
+      this.storeIfEmpty();
     });
 
     // Set up error handler
     server.addEventListener("error", () => {
       this.sessions.delete(peerId);
+      this.storeIfEmpty();
     });
 
     // Send welcome message
-    const welcomeMsg = { type: "welcome", peerId, peers: existingPeers, iceServers };
+    const welcomeMsg = { type: "welcome", peerId, peers: existingPeers, iceServers, saved: this.saved, time: Date.now() };
     server.send(JSON.stringify(welcomeMsg));
 
     // Notify existing peers
@@ -86,6 +97,12 @@ export class SignalingRoom extends DurableObject<Env> {
     this.broadcast({ type: "peer-joined", peerId }, peerId);
 
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** What peers save only needs storing once the last one leaves */
+  private storeIfEmpty(): void {
+    if (this.sessions.size > 0 || this.saved === undefined) return;
+    void this.ctx.storage.put("saved", this.saved);
   }
 
   /** Without TURN keys (local dev), clients use STUN only */
@@ -124,6 +141,12 @@ export class SignalingRoom extends DurableObject<Env> {
     try {
       msg = JSON.parse(data);
     } catch {
+      return;
+    }
+
+    if (msg.type === "save") {
+      const { data } = msg as { data?: unknown };
+      if (typeof data === "string" && data.length <= MAX_SAVED_LENGTH) this.saved = data;
       return;
     }
 

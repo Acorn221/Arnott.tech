@@ -61,6 +61,9 @@ interface WelcomeMessage {
   type: "welcome";
   peerId: string;
   peers: string[];
+  /** What the last person to leave this room saved */
+  saved?: string;
+  time: number;
   iceServers?: RTCIceServer[];
 }
 
@@ -79,6 +82,8 @@ interface SignalMessage {
 type ServerMessage = WelcomeMessage | PeerEventMessage | SignalMessage;
 
 export interface SignalingTransportOptions {
+  /** Room to join (default: SYNC_ROOM_ID) */
+  roomId?: string;
   /** Max reconnect attempts (default: 5) */
   maxReconnectAttempts?: number;
   /** Reconnect backoff config */
@@ -111,9 +116,12 @@ export class SignalingTransport implements ITransport {
   onPeerReachable: ((peerId: string, isLocal: boolean) => void) | null = null;
   onPeerUnreachable: ((peerId: string) => void) | null = null;
   onStateChange: ((state: TransportState) => void) | null = null;
+  /** Joined the room, before connecting to anyone in it */
+  onWelcome: ((welcome: WelcomeMessage) => void) | null = null;
 
   constructor(options: SignalingTransportOptions = {}) {
     this.options = {
+      roomId: options.roomId ?? SYNC_ROOM_ID,
       maxReconnectAttempts: options.maxReconnectAttempts ?? 5,
       reconnectBackoff: options.reconnectBackoff ?? DEFAULT_RECONNECT_BACKOFF,
     };
@@ -157,7 +165,7 @@ export class SignalingTransport implements ITransport {
 
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(
-        `${wsBase}/api/signal/ws?roomId=${encodeURIComponent(SYNC_ROOM_ID)}`,
+        `${wsBase}/api/signal/ws?roomId=${encodeURIComponent(this.options.roomId)}`,
       );
       ws.binaryType = "arraybuffer";
       this.ws = ws;
@@ -214,6 +222,7 @@ export class SignalingTransport implements ITransport {
       this.iceServers = iceServers ?? DEFAULT_ICE_SERVERS;
       this.reconnectAttempt = 0;
       this.setState("connected");
+      this.onWelcome?.(msg);
       for (const remotePeerId of peers) this.addPeer(remotePeerId);
       resolveConnect?.();
     } else if (msg.type === "peer-joined") {
@@ -382,6 +391,13 @@ export class SignalingTransport implements ITransport {
     const candidates = peer.pendingCandidates;
     peer.pendingCandidates = [];
     await Promise.all(candidates.map((c) => rtc.addIceCandidate(c)));
+  }
+
+  /** Keep this for whoever joins once everyone has left */
+  save(data: string): void {
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: "save", data }));
+    }
   }
 
   private sendSignal(

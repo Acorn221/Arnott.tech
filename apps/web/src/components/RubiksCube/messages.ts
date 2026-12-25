@@ -1,0 +1,87 @@
+import { type Axis, isState, type Layer, type Move } from "./cube";
+import type { CubeSnapshot, Turn } from "./cube-log";
+
+export interface LayerDrag {
+  axis: Axis;
+  layer: Layer;
+  angle: number;
+}
+
+/** Which way up everyone's looking at the cube */
+export interface View {
+  yaw: number;
+  pitch: number;
+}
+
+export type CubeMessage =
+  | { type: "snapshot"; snapshot: CubeSnapshot }
+  | { type: "turn"; session: string; turn: Turn }
+  | { type: "drag"; drag: LayerDrag }
+  | { type: "release" }
+  | { type: "view"; view: View; clock: number; by: string };
+
+type Unknown<T> = { [K in keyof T]?: unknown } | null | undefined;
+
+const isNumber = (n: unknown): n is number => Number.isFinite(n);
+
+const isLayer = (value: unknown) => {
+  const { axis, layer } = (value ?? {}) as { axis?: unknown; layer?: unknown };
+  return [0, 1, 2].includes(axis as number) && [-1, 0, 1].includes(layer as number);
+};
+
+const isMove = (value: unknown): value is Move => {
+  const move = value as Unknown<Move>;
+  return isLayer(move) && Number.isInteger(move?.turns) && Math.abs(move?.turns as number) < 100;
+};
+
+const isOrder = (value: unknown) => {
+  const order = value as Unknown<Turn>;
+  return Number.isSafeInteger(order?.clock) && typeof order?.by === "string";
+};
+
+const isTurn = (value: unknown): value is Turn =>
+  isOrder(value) && isMove((value as Turn).move);
+
+const isSnapshot = (value: unknown): value is CubeSnapshot => {
+  const snapshot = value as Unknown<CubeSnapshot>;
+  const session = snapshot?.session as Unknown<CubeSnapshot["session"]>;
+  return (
+    typeof session?.id === "string" &&
+    isNumber(session.startedAt) &&
+    isState(snapshot?.base) &&
+    isOrder(snapshot.folded) &&
+    Array.isArray(snapshot.turns) &&
+    snapshot.turns.every(isTurn)
+  );
+};
+
+const isMessage = (value: unknown): value is CubeMessage => {
+  const message = value as Record<string, unknown> | null;
+  switch (message?.type) {
+    case "snapshot":
+      return isSnapshot(message.snapshot);
+    case "turn":
+      return typeof message.session === "string" && isTurn(message.turn);
+    case "drag":
+      return isLayer(message.drag) && isNumber((message.drag as LayerDrag).angle);
+    case "view": {
+      const view = message.view as Unknown<View>;
+      return isOrder(message) && isNumber(view?.yaw) && isNumber(view.pitch);
+    }
+    default:
+      return message?.type === "release";
+  }
+};
+
+export const encode = (message: CubeMessage): ArrayBuffer =>
+  new TextEncoder().encode(JSON.stringify(message)).buffer;
+
+/** Returns null for anything that isn't a valid message */
+export const decode = (data: ArrayBuffer): CubeMessage | null => {
+  try {
+    const message: unknown = JSON.parse(new TextDecoder().decode(data));
+    return isMessage(message) ? message : null;
+  } catch {
+    return null;
+  }
+};

@@ -1,13 +1,18 @@
 import { XyzTransition } from "@animxyz/react";
 import { createLogger } from "@arnott/logger";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useState } from "react";
 import { AiFillChrome,AiFillGithub } from "react-icons/ai";
 import { BiLinkExternal } from "react-icons/bi";
 import { GiArchiveResearch } from "react-icons/gi";
 import { ImFirefox } from "react-icons/im";
 
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { TechStackSlotMachine } from "@/components/game/SlotMachine";
 import { Text } from "@/misc/Text";
+
+const RubiksCube = lazy(() =>
+  import("@/components/RubiksCube").then((m) => ({ default: m.RubiksCube })),
+);
 
 const log = createLogger("ui:projects");
 
@@ -37,16 +42,25 @@ export const Projects = () => {
     return !project.hideFromSource.includes(referrerSource);
   });
 
+  const renderPhoto = ({ photo, title }: (typeof filteredProjects)[0]) =>
+    photo && (
+      <XyzTransition appear xyz="fade in-out delay-8">
+        <img src={photo} alt={title} className="w-64 mx-auto p-4" />
+      </XyzTransition>
+    );
+
   const renderProjectCard = (project: (typeof filteredProjects)[0]) => (
     <div className="flex flex-col bg-zinc-800/75 rounded-2xl">
-      {project.photo && (
-        <XyzTransition appear xyz="fade in-out delay-8">
-          <img
-            src={project.photo}
-            alt={project.title}
-            className="w-64 mx-auto p-4"
-          />
-        </XyzTransition>
+      {project.title === "CubeAuthn" ? (
+        <div className="h-80 md:h-96">
+          <ErrorBoundary fallback={renderPhoto(project)}>
+            <Suspense fallback={null}>
+              <RubiksCube className="w-full h-full animate-fade-in" />
+            </Suspense>
+          </ErrorBoundary>
+        </div>
+      ) : (
+        renderPhoto(project)
       )}
       <div className="text-3xl m-2">{project.title}</div>
       <div className="flex justify-center align-middle">

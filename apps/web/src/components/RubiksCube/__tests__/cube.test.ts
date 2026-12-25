@@ -1,0 +1,427 @@
+import { PerspectiveCamera, Vector2, Vector3 } from "three";
+import { describe, expect, it } from "vitest";
+
+import {
+  applyMove,
+  CUBIES,
+  isSolved,
+  type Move,
+  scramble,
+  SOLVED,
+  STICKERS,
+  type Vec,
+} from "../cube";
+import { CubeLog, type Turn } from "../cube-log";
+import { CubeController } from "../CubeController";
+import { decode, encode } from "../messages";
+import { createDistance, createPieceMesh, PIECES } from "../piece-mesh";
+
+const run = (state: string, moves: Move[]) => moves.reduce(applyMove, state);
+const R: Move = { axis: 0, layer: 1, turns: -1 };
+const U: Move = { axis: 1, layer: 1, turns: -1 };
+const inverse = (move: Move): Move => ({ ...move, turns: -move.turns });
+const repeat = (moves: Move[], times: number) =>
+  Array.from({ length: times }, () => moves).flat();
+
+describe("cube", () => {
+  it("has 54 stickers and comes back after four turns", () => {
+    expect(STICKERS).toHaveLength(54);
+    for (const axis of [0, 1, 2] as const) {
+      for (const layer of [-1, 0, 1] as const) {
+        const move = { axis, layer, turns: 1 };
+        expect(run(SOLVED, [move])).not.toBe(SOLVED);
+        expect(run(SOLVED, repeat([move], 4))).toBe(SOLVED);
+      }
+    }
+  });
+
+  it("matches the known cycle lengths of a real cube", () => {
+    const order = (moves: Move[]) => {
+      let state = run(SOLVED, moves);
+      let count = 1;
+      while (state !== SOLVED) {
+        state = run(state, moves);
+        count++;
+      }
+      return count;
+    };
+    expect(order([R, U, inverse(R), inverse(U)])).toBe(6);
+    expect(order([R, U])).toBe(105);
+    expect(order([R, inverse(U)])).toBe(63);
+  });
+
+  it("knows when it's solved, whichever way up it is", () => {
+    const wholeCube = ([-1, 0, 1] as const).map((layer): Move => ({ axis: 0, layer, turns: 1 }));
+    expect(isSolved(run(SOLVED, wholeCube))).toBe(true);
+    expect(isSolved(run(SOLVED, [R]))).toBe(false);
+  });
+
+  it("scrambles without losing any stickers", () => {
+    expect([...scramble()].sort().join("")).toBe([...SOLVED].sort().join(""));
+  });
+});
+
+describe("sharing", () => {
+  it("ignores messages that make no sense", () => {
+    const { buffer } = new TextEncoder().encode("{");
+    expect(decode(buffer)).toBeNull();
+    const turn = { clock: 1, by: "a", move: R };
+    const bad: unknown[] = [
+      null,
+      [],
+      { type: "turn" },
+      { type: "turn", session: "s", turn: { ...turn, move: { ...R, axis: 3 } } },
+      { type: "turn", session: "s", turn: { ...turn, clock: "1" } },
+      { type: "drag", drag: { axis: 1, layer: 1, angle: "1" } },
+      { type: "view", clock: 1, by: "a", view: { yaw: 1 } },
+      { type: "snapshot", snapshot: { ...new CubeLog("a", SOLVED, 1).getSnapshot(), base: "R" } },
+    ];
+    for (const message of bad) expect(decode(encode(message as never))).toBeNull();
+    const good = { type: "turn" as const, session: "s", turn };
+    expect(decode(encode(good))).toEqual(good);
+    const snapshot = { type: "snapshot" as const, snapshot: new CubeLog("a", SOLVED, 1).getSnapshot() };
+    expect(decode(encode(snapshot))).toEqual(snapshot);
+  });
+
+  it("leaves everyone with the same cube, however laggy they are", () => {
+    let seed = 1;
+    const random = (n: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    const camera = new PerspectiveCamera(25, 1, 0.1, 100);
+    let replayed = 0;
+    for (let round = 0; round < 25; round++) {
+      const start = scramble();
+      const first = new CubeLog("a", start, 1);
+      const join = (id: string) => {
+        const log = new CubeLog(id, scramble(), 2);
+        log.merge(structuredClone(first.getSnapshot()));
+        return log;
+      };
+      const players = [first, join("b"), join("c")].map((log) => ({
+        log,
+        cube: new CubeController(log.state, camera, () => new DOMRect(0, 0, 400, 400)),
+        inboxes: [[], [], []] as Turn[][],
+      }));
+      const deliver = ({ log, cube, inboxes }: (typeof players)[0], from: number) => {
+        const turn = inboxes[from].shift();
+        if (!turn) return;
+        const moves = log.receive(turn);
+        if (moves.length > 1) replayed++;
+        cube.play(moves);
+      };
+
+      for (let i = 0; i < 240; i++) {
+        const n = random(3);
+        const player = players[n];
+        const action = random(4);
+        if (action === 0) {
+          const move: Move = {
+            axis: random(3) as 0 | 1 | 2,
+            layer: (random(3) - 1) as -1 | 0 | 1,
+            turns: 1 + random(3),
+          };
+          player.cube.turnNow(move);
+          const turn = player.log.add(move);
+          players.forEach(({ inboxes }, to) => to !== n && inboxes[n].push(turn));
+        } else if (action === 3) {
+          player.cube.step(1 / 30);
+        } else {
+          deliver(player, random(3));
+        }
+      }
+      for (const player of players) {
+        player.inboxes.forEach((inbox, from) => {
+          while (inbox.length > 0) deliver(player, from);
+        });
+      }
+      for (const { log, cube } of players) {
+        while (cube.step(1 / 30));
+        expect(log.state).toBe(first.state);
+        expect(cube.state).toBe(first.state);
+      }
+    }
+    expect(replayed).toBeGreaterThan(50);
+  });
+
+  it("catches up after losing touch, even once old turns are folded away", () => {
+    const a = new CubeLog("a", scramble(), 1);
+    const b = new CubeLog("b", scramble(), 2);
+    b.merge(structuredClone(a.getSnapshot()));
+    for (let i = 0; i < 900; i++) a.add(i % 2 ? R : U);
+    b.add(U);
+    b.merge(structuredClone(a.getSnapshot()));
+    a.merge(structuredClone(b.getSnapshot()));
+    expect(a.getSnapshot().turns.length).toBeLessThanOrEqual(400);
+    expect(b.state).toBe(a.state);
+  });
+});
+
+describe("CubeController", () => {
+  const setup = () => {
+    const camera = new PerspectiveCamera(25, 1, 0.1, 100);
+    camera.position.set(0, 0, 13);
+    camera.updateMatrixWorld();
+    const moves: Move[] = [];
+    const cube = new CubeController(SOLVED, camera, () => new DOMRect(0, 0, 400, 400));
+    cube.orientation.identity();
+    cube.onMove = (move) => moves.push(move);
+    cube.setState(SOLVED);
+    const drag = (from: [number, number], to: [number, number], ms: number, rest = 0) => {
+      cube.pointerDown(new Vector2(...from), 0);
+      for (let i = 1; i <= 10; i++) {
+        const t = i / 10;
+        cube.pointerMove(
+          new Vector2(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t),
+          ms * t,
+        );
+      }
+      cube.pointerUp(ms + rest);
+    };
+    const settle = () => {
+      let frames = 0;
+      while (cube.step(1 / 60)) {
+        if (++frames > 600) throw new Error("never settles");
+      }
+    };
+    return { cube, moves, drag, settle };
+  };
+
+  it("turns the layer under the pointer in the direction it's dragged", () => {
+    const { cube, moves, drag, settle } = setup();
+    drag([200, 110], [330, 110], 600, 200);
+    expect(moves).toEqual([{ axis: 1, layer: 1, turns: 1 }]);
+    settle();
+    expect(cube.turning).toBeNull();
+    expect(cube.state).toBe(applyMove(SOLVED, moves[0]));
+  });
+
+  it("turns on a short flick, but not on a short slow drag", () => {
+    const flick = setup();
+    flick.drag([290, 200], [290, 165], 60);
+    expect(flick.moves).toEqual([{ axis: 0, layer: 1, turns: -1 }]);
+
+    const slow = setup();
+    slow.drag([290, 200], [290, 175], 800, 200);
+    expect(slow.moves).toEqual([]);
+    slow.settle();
+    expect(slow.cube.state).toBe(SOLVED);
+  });
+
+  it("never flicks past one quarter turn, even on a face seen side-on", () => {
+    for (const yaw of [0, 0.6, 1, 1.2]) {
+      const { cube, moves, drag } = setup();
+      cube.orientation.setFromAxisAngle(new Vector3(0, 1, 0), yaw);
+      drag([200, 200], [270, 200], 70);
+      expect(moves).toHaveLength(1);
+      expect(Math.abs(moves[0].turns)).toBe(1);
+    }
+  });
+
+  it("orbits without turning when dragged beside the cube", () => {
+    const { cube, moves, drag, settle } = setup();
+    const before = cube.orientation.clone();
+    drag([15, 15], [120, 15], 200);
+    settle();
+    expect(moves).toEqual([]);
+    expect(cube.orientation.angleTo(before)).toBeGreaterThan(0.3);
+  });
+
+  it("lets someone else's turn win over a layer you're still holding", () => {
+    const { cube, moves, settle } = setup();
+    cube.pointerDown(new Vector2(200, 110), 0);
+    cube.pointerMove(new Vector2(230, 110), 20);
+    cube.pointerMove(new Vector2(260, 110), 40);
+    cube.play([R]);
+    cube.pointerMove(new Vector2(330, 110), 60);
+    cube.pointerUp(80);
+    settle();
+    expect(moves).toEqual([]);
+    expect(cube.state).toBe(run(SOLVED, [R]));
+  });
+
+  it("keeps both turns when they're around the same axis", () => {
+    const { cube, moves, settle } = setup();
+    cube.pointerDown(new Vector2(200, 110), 0);
+    cube.pointerMove(new Vector2(230, 110), 20);
+    cube.play([{ axis: 1, layer: -1, turns: 1 }]);
+    cube.pointerMove(new Vector2(330, 110), 400);
+    cube.pointerUp(700);
+    settle();
+    expect(moves).toHaveLength(1);
+    expect(cube.state).toBe(run(SOLVED, [...moves, { axis: 1, layer: -1, turns: 1 }]));
+  });
+
+  it("follows a layer someone else is holding, then lets it go", () => {
+    const { cube, settle } = setup();
+    cube.follow({ axis: 0, layer: 1, angle: 0.7 }, "them");
+    for (let i = 0; i < 60; i++) cube.step(1 / 60);
+    expect(cube.turning?.angle).toBeCloseTo(0.7);
+    cube.unfollow("them");
+    settle();
+    expect(cube.state).toBe(SOLVED);
+
+    cube.follow({ axis: 0, layer: 1, angle: -1.2 }, "them");
+    for (let i = 0; i < 60; i++) cube.step(1 / 60);
+    cube.play([R], "them");
+    // Carries on from where they were holding it
+    expect(cube.turning?.angle).toBeCloseTo(Math.PI / 2 - 1.2);
+    settle();
+    expect(cube.state).toBe(run(SOLVED, [R]));
+  });
+
+  it("waits in pieces for the shared state, and can't be grabbed until it's whole", () => {
+    const { cube, moves, drag, settle } = setup();
+    const target = scramble();
+    const fresh = new CubeController(SOLVED, new PerspectiveCamera(), () => new DOMRect());
+    fresh.takeApart();
+    fresh.setVisible(true, false);
+    for (let i = 0; i < 300; i++) fresh.step(1 / 60);
+    expect(fresh.getSpread([1, 1, 1])).toBe(1);
+
+    cube.takeApart();
+    cube.setState(target);
+    cube.setVisible(true, false);
+    cube.play([R]);
+    expect(cube.state).toBe(run(target, [R]));
+    for (let i = 0; i < 120; i++) {
+      cube.step(1 / 60);
+      if (i % 20 > 0) continue;
+      expect(cube.isLocked).toBe(true);
+      const before = cube.orientation.clone();
+      drag([200, 110], [330, 110], 60);
+      drag([15, 15], [215, 15], 60);
+      expect(cube.orientation.angleTo(before)).toBe(0);
+    }
+    settle();
+    expect(moves).toEqual([]);
+    expect(cube.isLocked).toBe(false);
+    expect(cube.state).toBe(run(target, [R]));
+  });
+
+  it("celebrates being solved, then rests exactly in place", () => {
+    const { cube, settle } = setup();
+    cube.play([R]);
+    cube.play([inverse(R)]);
+    settle();
+    expect(cube.getTurn([0, 1, 0])).toBeNull();
+    expect(cube.lift).toBe(0);
+
+    cube.play([R]);
+    cube.play([inverse(R)]);
+    let furthest = 0;
+    for (let i = 0; i < 180; i++) {
+      cube.step(1 / 60);
+      if (!cube.turning) furthest = Math.max(furthest, cube.getTurn([0, 1, 0])?.angle ?? 0);
+    }
+    expect(furthest).toBeGreaterThan(Math.PI);
+  });
+
+  it("comes together once in view, and can't be turned until it has", () => {
+    const { cube, moves, drag, settle } = setup();
+    cube.takeApart();
+    settle();
+    expect(cube.getSpread([1, 1, 1])).toBe(1);
+
+    cube.setVisible(true, false);
+    cube.step(1 / 60);
+    drag([200, 110], [330, 110], 600, 200);
+    expect(moves).toEqual([]);
+    settle();
+    expect(CUBIES.every((piece) => cube.getSpread(piece) === 0)).toBe(true);
+    expect(cube.scale).toBe(1);
+
+    cube.orientation.identity();
+    drag([200, 110], [330, 110], 600, 200);
+    expect(moves).toHaveLength(1);
+
+    const { state } = cube;
+    cube.setVisible(false, false);
+    cube.takeApart();
+    expect(cube.getSpread([1, 1, 1])).toBe(1);
+    cube.setVisible(true, false);
+    settle();
+    expect(cube.state).toBe(state);
+  });
+
+  it("turns to look the way someone else does, the short way round", () => {
+    const { cube, settle } = setup();
+    const other = setup().cube;
+    const views: { yaw: number; pitch: number }[] = [];
+    other.onView = (view) => views.push(view);
+    other.pointerDown(new Vector2(15, 15), 0);
+    other.pointerMove(new Vector2(215, 60), 100);
+    other.pointerUp(400);
+    while (other.step(1 / 60));
+    expect(other.isOrbiting).toBe(false);
+
+    const { yaw, pitch } = views[views.length - 1];
+    cube.setView({ yaw: yaw + Math.PI * 6, pitch });
+    settle();
+    expect(cube.orientation.angleTo(other.orientation)).toBeLessThan(0.002);
+  });
+
+  it("drifts until touched, and pauses under the mouse", () => {
+    const { cube, settle } = setup();
+    cube.setVisible(true, true);
+    for (let i = 0; i < 60; i++) expect(cube.step(1 / 60)).toBe(true);
+    cube.setHovered(true);
+    settle();
+    cube.setHovered(false);
+    expect(cube.step(1 / 60)).toBe(true);
+    cube.pointerDown(new Vector2(15, 15), 0);
+    cube.pointerUp(10);
+    settle();
+  });
+});
+
+describe("pieces", () => {
+  it("never collide while a layer turns", () => {
+    const shapes = PIECES.map(createDistance);
+    const kind = (piece: Vec) => piece.filter(Boolean).length - 1;
+    // Every piece looks the same as the one in the positive corner, so measure there
+    const isInside = (piece: Vec, point: Vec) => {
+      const axes = [0, 1, 2].sort((a, b) => Math.abs(piece[b]) - Math.abs(piece[a]));
+      const local = axes.map((axis) => point[axis] * (piece[axis] || 1)) as Vec;
+      return shapes[kind(piece)](local) < -0.001;
+    };
+    const top = CUBIES.filter((piece) => piece[1] === 1);
+    const others = CUBIES.filter((piece) => piece[1] !== 1);
+    let hits = 0;
+    for (let i = 0; i < 20000; i++) {
+      const at = (n: number) => ((i * n) % 1) * 3 - 1.5;
+      const point: Vec = [at(0.754877), 0.3 + ((i * 0.569840) % 1) * 0.4, at(0.438579)];
+      const angle = i % 7;
+      const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+      const turned: Vec = [
+        point[0] * cos - point[2] * sin,
+        point[1],
+        point[0] * sin + point[2] * cos,
+      ];
+      if (
+        top.some((piece) => isInside(piece, turned)) &&
+        others.some((piece) => isInside(piece, point))
+      ) {
+        hits++;
+      }
+    }
+    expect(hits).toBe(0);
+  });
+
+  it("have a closed surface", () => {
+    for (const piece of PIECES) {
+      const { triangles, normals } = createPieceMesh(piece, 0.03);
+      const edges = new Map<string, number>();
+      for (let i = 0; i < triangles.length; i += 3) {
+        for (let j = 0; j < 3; j++) {
+          const [a, b] = [triangles[i + j], triangles[i + ((j + 1) % 3)]];
+          const name = a < b ? `${a},${b}` : `${b},${a}`;
+          edges.set(name, (edges.get(name) ?? 0) + (a < b ? 1 : -1));
+        }
+      }
+      expect([...edges.values()].every((n) => n === 0)).toBe(true);
+      expect(normals.every(Number.isFinite)).toBe(true);
+    }
+  });
+});
