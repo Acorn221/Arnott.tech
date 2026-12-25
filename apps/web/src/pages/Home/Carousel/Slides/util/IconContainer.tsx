@@ -1,4 +1,4 @@
-import { StyledToolTip } from "@/misc/StyledComponents/StyledToolTip";
+import { Tooltip } from "@/misc/Tooltip";
 
 import { type IconInterface } from "./Icons";
 
@@ -8,7 +8,7 @@ interface IconContainerProps {
 }
 
 export const IconContainer = ({ icon, iconStyles }: IconContainerProps) => (
-  <StyledToolTip title={icon.tooltipText} placement="top" arrow>
+  <Tooltip title={icon.tooltipText} placement="top">
     <img src={icon.icon} alt={icon.tooltipText} className={iconStyles} />
-  </StyledToolTip>
+  </Tooltip>
 );

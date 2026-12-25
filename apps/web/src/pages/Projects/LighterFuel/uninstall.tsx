@@ -1,4 +1,4 @@
-import LighterFuelLogo from "@/pages/Home/Projects/assets/LighterFuel512.png";
+import LighterFuelLogo from "@/pages/Home/Projects/assets/LighterFuel512.webp";
 
 export const LighterfuelUninstall = () => {
   return (

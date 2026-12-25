@@ -1,9 +1,9 @@
-import CubeAuthn from "@/pages/Home/Projects/assets/CubeAuthn.png";
+import CubeAuthn from "@/pages/Home/Projects/assets/CubeAuthn.webp";
 import DeathMailLogo from "@/pages/Home/Projects/assets/DeathMail.svg";
 import JobStreamLogo from "@/pages/Home/Projects/assets/JobStreamLogo.svg";
-import LighterFuelLogo from "@/pages/Home/Projects/assets/LighterFuel512.png";
-import LinkedOutLogo from "@/pages/Home/Projects/assets/LinkedOutLogo.png";
-import Snap2CalLogo from "@/pages/Home/Projects/assets/snap2cal.png";
+import LighterFuelLogo from "@/pages/Home/Projects/assets/LighterFuel512.webp";
+import LinkedOutLogo from "@/pages/Home/Projects/assets/LinkedOutLogo.webp";
+import Snap2CalLogo from "@/pages/Home/Projects/assets/snap2cal.webp";
 
 export type TextType = {
   home: {
@@ -87,27 +87,6 @@ export const Text: TextType = {
       title: "Here are some of my projects.",
       arr: [
         {
-          title: "LighterFuel, For Tinder",
-          text:
-            "This chrome extension is an 𝑎𝑐𝑐𝑒𝑙𝑒𝑟𝑎𝑛𝑡 for Tinder users. " +
-            "It helps users quickly and efficiently identify fake profiles " +
-            "and potential scams. It displays the MongoDB ID date of the profile " +
-            "which shows my users when their matches profiles were created and also allows for 1 click reverse image " +
-            "search to see if the profile photos have been uploaded online.",
-          links: [
-            {
-              type: "github",
-              url: "https://github.com/Acorn221/LighterFuel-For-Tinder",
-            },
-            {
-              type: "chrome-web-store",
-              url: "https://chrome.google.com/webstore/detail/lighterfuel-for-tinder/bmcnbhnpmbkcpkhnmknmnkgdeodfljnc",
-            },
-          ],
-          photo: LighterFuelLogo,
-          hideFromSource: ["instagram.com", "l.instagram.com"],
-        },
-        {
           title: "CubeAuthn",
           text: "Use a Rubik's cube to secure your passkeys. CubeAuthn transforms a Bluetooth-enabled Rubik's cube into a WebAuthn-compatible authenticator by using the cube's physical state to deterministically generate cryptographic keypairs for passkeys",
           photo: CubeAuthn,
@@ -136,6 +115,27 @@ export const Text: TextType = {
               url: "https://deathmail.ai/",
             },
           ],
+        },
+        {
+          title: "LighterFuel, For Tinder",
+          text:
+            "This chrome extension is an 𝑎𝑐𝑐𝑒𝑙𝑒𝑟𝑎𝑛𝑡 for Tinder users. " +
+            "It helps users quickly and efficiently identify fake profiles " +
+            "and potential scams. It displays the MongoDB ID date of the profile " +
+            "which shows my users when their matches profiles were created and also allows for 1 click reverse image " +
+            "search to see if the profile photos have been uploaded online.",
+          links: [
+            {
+              type: "github",
+              url: "https://github.com/Acorn221/LighterFuel-For-Tinder",
+            },
+            {
+              type: "chrome-web-store",
+              url: "https://chrome.google.com/webstore/detail/lighterfuel-for-tinder/bmcnbhnpmbkcpkhnmknmnkgdeodfljnc",
+            },
+          ],
+          photo: LighterFuelLogo,
+          hideFromSource: ["instagram.com", "l.instagram.com"],
         },
         {
           title: "LinkedOut",

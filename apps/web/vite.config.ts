@@ -29,9 +29,9 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            { name: "three", test: /node_modules[\\/](three|@react-three[\\/](fiber|drei))[\\/]/ },
-            { name: "react", test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/ },
-            { name: "redux", test: /node_modules[\\/](@reduxjs[\\/]toolkit|react-redux)[\\/]/ },
+            { name: "react", priority: 2, test: /node_modules[\\/](react|react-dom|react-router|scheduler|use-sync-external-store|@babel[\\/]runtime)[\\/]/ },
+            { name: "redux", priority: 1, test: /node_modules[\\/](@reduxjs[\\/]toolkit|react-redux)[\\/]/ },
+            { name: "three", test: /node_modules[\\/](three|@react-three[\\/]fiber)[\\/]/ },
           ],
         },
       },

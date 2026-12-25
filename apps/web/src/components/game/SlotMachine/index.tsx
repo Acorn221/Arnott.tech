@@ -20,8 +20,9 @@ import { SlotMachineProvider, type SpinResult } from "./SlotMachineContext";
 
 /** Main component with Canvas - Provider is INSIDE Canvas for R3F compatibility */
 export const TechStackSlotMachine = ({
+  startsWithFreeSpin = false,
   ...props
-}: HTMLAttributes<HTMLDivElement>) => {
+}: HTMLAttributes<HTMLDivElement> & { startsWithFreeSpin?: boolean }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [screenshot, setScreenshot] = useState<string | null>(null);
@@ -32,7 +33,7 @@ export const TechStackSlotMachine = ({
   const gamblingUnlocked = useAppSelector(selectGamblingUnlocked);
   const gamblingMultiplier = useAppSelector(selectGamblingMultiplier);
   const prevMultiplierRef = useRef(gamblingMultiplier);
-  const [freeSpinPending, setFreeSpinPending] = useState(false);
+  const [freeSpinPending, setFreeSpinPending] = useState(startsWithFreeSpin);
 
   const actualSpinCost = SPIN_COST * gamblingMultiplier;
 

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 
+import { TRPCProvider } from "@/lib/TRPCProvider";
 import { Text } from "@/misc/Text";
 
 import { PostGrid } from "./PostGrid";
@@ -17,7 +18,9 @@ export const Blog = () => {
       <h1 className="pt-6 text-3xl font-bold md:text-5xl">
         {Text.home.blog.title}
       </h1>
-      <PostGrid />
+      <TRPCProvider>
+        <PostGrid />
+      </TRPCProvider>
     </div>
   );
 };

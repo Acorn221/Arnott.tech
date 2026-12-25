@@ -1,17 +1,24 @@
 import { XyzTransition } from "@animxyz/react";
 import { createLogger } from "@arnott/logger";
-import { Fragment, lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { AiFillChrome,AiFillGithub } from "react-icons/ai";
 import { BiLinkExternal } from "react-icons/bi";
 import { GiArchiveResearch } from "react-icons/gi";
 import { ImFirefox } from "react-icons/im";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { TechStackSlotMachine } from "@/components/game/SlotMachine";
 import { Text } from "@/misc/Text";
+import { useAppSelector } from "@/store/hooks";
+import { selectGamblingUnlocked } from "@/store/slices/gameSlice";
 
 const RubiksCube = lazy(() =>
   import("@/components/RubiksCube").then((m) => ({ default: m.RubiksCube })),
+);
+
+const SlotMachine = lazy(() =>
+  import("@/components/game/SlotMachine").then((m) => ({
+    default: m.TechStackSlotMachine,
+  })),
 );
 
 const log = createLogger("ui:projects");
@@ -24,6 +31,9 @@ const openLink = (link: string) => {
 
 export const Projects = () => {
   const [referrerSource, setReferrerSource] = useState<string | null>(null);
+
+  const isGamblingUnlocked = useAppSelector(selectGamblingUnlocked);
+  const [wasUnlocked] = useState(isGamblingUnlocked);
 
   useEffect(() => {
     if (document.referrer) {
@@ -50,7 +60,7 @@ export const Projects = () => {
     );
 
   const renderProjectCard = (project: (typeof filteredProjects)[0]) => (
-    <div className="flex flex-col bg-zinc-800/75 rounded-2xl">
+    <div key={project.title} className="flex flex-col bg-zinc-800/75 rounded-2xl">
       {project.title === "CubeAuthn" ? (
         <div className="h-80 md:h-96">
           <ErrorBoundary fallback={renderPhoto(project)}>
@@ -105,19 +115,18 @@ export const Projects = () => {
     </div>
   );
 
-  const slotMachine = (
-    <TechStackSlotMachine className="w-full h-full min-h-[400px]" />
-  );
-
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {filteredProjects.map((project, i) => (
-        <Fragment key={project.title}>
-          {i === 1 && slotMachine}
-          {renderProjectCard(project)}
-        </Fragment>
-      ))}
-      {filteredProjects.length === 1 && slotMachine}
+      {isGamblingUnlocked && (
+        <div data-slot-machine className="h-[400px] md:col-span-2">
+          <ErrorBoundary fallback={null}>
+            <Suspense fallback={null}>
+              <SlotMachine className="w-full h-full" startsWithFreeSpin={!wasUnlocked} />
+            </Suspense>
+          </ErrorBoundary>
+        </div>
+      )}
+      {filteredProjects.map(renderProjectCard)}
     </div>
   );
 };

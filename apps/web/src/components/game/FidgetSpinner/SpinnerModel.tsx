@@ -84,7 +84,7 @@ export const SpinnerModel = ({
 }: SpinnerModelProps) => {
   const materials = useRef(createMaterials());
   const groupRef = useRef<THREE.Group>(null);
-  const { scene } = useGLTF("/fidget-spinner.gltf");
+  const { scene } = useGLTF("/fidget-spinner.glb", false);
 
   // Initialize materials
   useEffect(() => {
@@ -161,4 +161,4 @@ export const SpinnerModel = ({
   );
 };
 
-useGLTF.preload("/fidget-spinner.gltf");
+useGLTF.preload("/fidget-spinner.glb", false);

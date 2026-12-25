@@ -80,7 +80,7 @@ export const SlotMachineModel = () => {
   const spinnerPivotsRef = useRef<Record<string, THREE.Object3D> | null>(null);
   const hasInitializedMaterials = useRef(false);
 
-  const { scene } = useGLTF("/tech-stack-slot-machine.gltf");
+  const { scene } = useGLTF("/tech-stack-slot-machine.glb");
 
   // Initialize static materials (non-spinner parts)
   useEffect(() => {
@@ -310,4 +310,4 @@ export const SlotMachineModel = () => {
   );
 };
 
-useGLTF.preload("/tech-stack-slot-machine.gltf");
+useGLTF.preload("/tech-stack-slot-machine.glb");

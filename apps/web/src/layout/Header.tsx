@@ -4,7 +4,7 @@ import { MdEmail } from "react-icons/md";
 import { NavLink } from "react-router";
 
 import { GITHUB_URL, LINKEDIN_URL } from "@/misc/links";
-import { StyledToolTip } from "@/misc/StyledComponents/StyledToolTip";
+import { Tooltip } from "@/misc/Tooltip";
 import { getEmail } from "@/pages/Home/util/misc";
 
 const pages = [
@@ -33,8 +33,7 @@ const EmailButton = () => {
   };
 
   return (
-    <StyledToolTip
-      arrow
+    <Tooltip
       title={isCopied ? "Copied" : getEmail()}
       onOpen={() => setIsCopied(false)}
     >
@@ -46,7 +45,7 @@ const EmailButton = () => {
       >
         <MdEmail className="h-7 w-7" />
       </button>
-    </StyledToolTip>
+    </Tooltip>
   );
 };
 

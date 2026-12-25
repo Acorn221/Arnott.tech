@@ -4,9 +4,10 @@ import { AiFillLinkedin } from "react-icons/ai";
 import { MdEmail } from "react-icons/md";
 import { SiGmail } from "react-icons/si";
 
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { LINKEDIN_URL } from "@/misc/links";
-import { StyledToolTip } from "@/misc/StyledComponents/StyledToolTip";
 import { Text } from "@/misc/Text";
+import { Tooltip } from "@/misc/Tooltip";
 
 import { Carousel } from "./Carousel";
 import { IconSlide } from "./Carousel/Slides/IconSlide";
@@ -29,7 +30,7 @@ const StickySpinBalance = lazy(() =>
 
 const txt = Text.home;
 
-const fadeAnimation = "fade in-out delay-4 duration-24";
+const fadeAnimation = "fade in-out duration-8";
 
 export const Home = () => {
   const spinnerRef = useRef<HTMLDivElement>(null);
@@ -67,9 +68,11 @@ export const Home = () => {
 
   return (
     <div className="h-full text-white">
-      <Suspense fallback={null}>
-        <StickySpinBalance spinnerRef={spinnerRef} />
-      </Suspense>
+      <ErrorBoundary fallback={null}>
+        <Suspense fallback={null}>
+          <StickySpinBalance spinnerRef={spinnerRef} />
+        </Suspense>
+      </ErrorBoundary>
       <XyzTransition appear xyz={`${fadeAnimation} down-2`}>
         <div className="text-5xl text-center py-5 h-[10vh] min-h-[2em] min-w-fit">
           {txt.title}
@@ -90,17 +93,21 @@ export const Home = () => {
           <div className="flex-col flex gap-4 text-center">
             <div className="flex flex-col lg:flex-row gap-4">
               <div ref={spinnerRef} className="flex-1 w-full">
-                <Suspense
-                  fallback={
-                    <div className="h-[40vh] lg:h-96 bg-zinc-800/50 rounded-xl animate-pulse" />
-                  }
-                >
-                  <FidgetSpinner className="flex flex-col w-full h-[40vh] lg:h-96 select-none" />
-                </Suspense>
-                <div className="h-16 px-4 flex items-center">
-                  <Suspense fallback={null}>
-                    <Shop compact />
+                <ErrorBoundary fallback={<div className="h-[40vh] lg:h-96" />}>
+                  <Suspense
+                    fallback={
+                      <div className="h-[40vh] lg:h-96 bg-zinc-800/50 rounded-xl animate-pulse" />
+                    }
+                  >
+                    <FidgetSpinner className="flex flex-col w-full h-[40vh] lg:h-96 select-none" />
                   </Suspense>
+                </ErrorBoundary>
+                <div className="h-16 px-4 flex items-center">
+                  <ErrorBoundary fallback={null}>
+                    <Suspense fallback={null}>
+                      <Shop compact />
+                    </Suspense>
+                  </ErrorBoundary>
                 </div>
               </div>
               <XyzTransition appear xyz={`${fadeAnimation} down-2 short-100%`}>
@@ -130,25 +137,23 @@ export const Home = () => {
                   className="flex-1 justify-center"
                   onClick={() => handleLinkedInLinkClick()}
                 >
-                  <StyledToolTip
+                  <Tooltip
                     placement="top"
-                    arrow
                     title="James-Arnott-341705143"
                   >
                     <div className="m-auto w-[15vmin] flex-col flex">
                       <AiFillLinkedin className="w-[15vmin] h-full m-auto" />
                       <div>{txt.contactMe.linkedIn.text}</div>
                     </div>
-                  </StyledToolTip>
+                  </Tooltip>
                 </div>
 
                 <div
                   onClick={() => handleEmailLinkClick()}
                   className="flex-1 justify-center "
                 >
-                  <StyledToolTip
+                  <Tooltip
                     placement="top"
-                    arrow
                     onOpen={() => requestEmail()}
                     title={email}
                   >
@@ -156,16 +161,15 @@ export const Home = () => {
                       <MdEmail className="w-[15vmin] h-full cursor-pointer m-auto" />
                       <div>{txt.contactMe.email.text}</div>
                     </div>
-                  </StyledToolTip>
+                  </Tooltip>
                 </div>
 
                 <div
                   onClick={() => handleGmailLinkClick()}
                   className="flex-1 justify-center "
                 >
-                  <StyledToolTip
+                  <Tooltip
                     placement="top"
-                    arrow
                     onOpen={() => requestEmail()}
                     title={email}
                   >
@@ -173,7 +177,7 @@ export const Home = () => {
                       <SiGmail className="w-[15vmin] h-full cursor-pointer m-auto" />
                       <div>{txt.contactMe.gmail.text}</div>
                     </div>
-                  </StyledToolTip>
+                  </Tooltip>
                 </div>
               </div>
             </div>

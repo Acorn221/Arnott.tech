@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useSyncRoom } from "@/lib/sync";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
@@ -40,6 +41,8 @@ declare global {
     __spinner_get_state__?: () => SpinnerState;
   }
 }
+
+const ENVIRONMENT = ["/warehouse.webp", "/warehouse-gainmap.webp", "/warehouse.json"];
 
 const PLAYER_ID = crypto.getRandomValues(new Uint32Array(1))[0];
 const DRAG_BROADCAST_INTERVAL_MS = 16;
@@ -99,7 +102,9 @@ const SceneContent = ({
 }: SceneContentProps) => {
   const content = (
     <>
-      <Environment files="/empty_warehouse_01_1k.hdr" background={false} />
+      <ErrorBoundary fallback={null}>
+        <Environment files={ENVIRONMENT} />
+      </ErrorBoundary>
       <ambientLight intensity={0.2} />
       <OrbitControls
         enableZoom={false}
@@ -108,24 +113,26 @@ const SceneContent = ({
         minPolarAngle={Math.PI / 4}
         maxPolarAngle={Math.PI / 4}
       />
-      <Suspense fallback={null}>
-        <InteractiveSpinner
-          position={[0, 0, 0]}
-          scale={20}
-          setSpinCount={setSpinCount}
-          computeState={computeState}
-          onGrab={grab}
-          onDrag={drag}
-          onRelease={release}
-          onTugFrame={onTugFrame}
-          isSynced={isSynced}
-          speedMultiplier={speedMultiplier}
-          rgbLevel={rgbLevel}
-          isDraggingRef={isDraggingRef}
-          autoSpinPulse={autoSpinPulse}
-          onVelocityChange={handleVelocityChange}
-        />
-      </Suspense>
+      <ErrorBoundary fallback={null}>
+        <Suspense fallback={null}>
+          <InteractiveSpinner
+            position={[0, 0, 0]}
+            scale={20}
+            setSpinCount={setSpinCount}
+            computeState={computeState}
+            onGrab={grab}
+            onDrag={drag}
+            onRelease={release}
+            onTugFrame={onTugFrame}
+            isSynced={isSynced}
+            speedMultiplier={speedMultiplier}
+            rgbLevel={rgbLevel}
+            isDraggingRef={isDraggingRef}
+            autoSpinPulse={autoSpinPulse}
+            onVelocityChange={handleVelocityChange}
+          />
+        </Suspense>
+      </ErrorBoundary>
     </>
   );
 

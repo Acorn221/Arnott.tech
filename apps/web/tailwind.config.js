@@ -10,6 +10,7 @@ export default {
       },
       animation: {
         "fade-in": "fade-in 600ms ease-out both",
+        tooltip: "fade-in 150ms ease-out both",
       },
     },
   },

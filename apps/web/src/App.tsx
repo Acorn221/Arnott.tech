@@ -3,8 +3,6 @@ import { BrowserRouter as Router, Route,Routes } from "react-router";
 
 import { StandardLayout } from "@/layout/StandardLayout";
 import { RickRoll } from "@/misc/RickRoll";
-import { Blog } from "@/pages/Blog";
-import { Dev } from "@/pages/Dev";
 import { Home } from "@/pages/Home";
 import { NotFound } from "@/pages/NotFound";
 import { Talks } from "@/pages/Talks";
@@ -16,6 +14,12 @@ import { LighterfuelUninstall } from "./pages/Projects/LighterFuel/uninstall";
 // Lazy load heavy pages
 const StimulationSpinner = lazy(() =>
   import("@/pages/StimulationSpinner").then((m) => ({ default: m.StimulationSpinner })),
+);
+
+const Dev = lazy(() => import("@/pages/Dev").then((m) => ({ default: m.Dev })));
+
+const Blog = lazy(() =>
+  import("@/pages/Blog").then((m) => ({ default: m.Blog })),
 );
 
 const Article = lazy(() =>
@@ -50,7 +54,14 @@ export const App = () => (
         path="/projects/lighterfuel/uninstall"
         element={<LighterfuelUninstall />}
       />
-      <Route path="/dev" element={<Dev />} />
+      <Route
+        path="/dev"
+        element={
+          <Suspense fallback={null}>
+            <Dev />
+          </Suspense>
+        }
+      />
       <Route
         path="/stimulation-spinner"
         element={
@@ -62,7 +73,14 @@ export const App = () => (
       <Route element={<StandardLayout />}>
         <Route path="/" element={<Home />} />
         <Route path="J4a-website/" element={<Home />} />
-        <Route path="/blog" element={<Blog />} />
+        <Route
+          path="/blog"
+          element={
+            <Suspense fallback={<div className="min-h-screen" />}>
+              <Blog />
+            </Suspense>
+          }
+        />
         <Route path="/talks" element={<Talks />} />
         <Route
           path="/blog/:slug"
