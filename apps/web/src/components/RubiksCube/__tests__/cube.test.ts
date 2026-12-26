@@ -1,5 +1,5 @@
 import { PerspectiveCamera, Vector2, Vector3 } from "three";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   applyMove,
@@ -12,9 +12,10 @@ import {
   type Vec,
 } from "../cube";
 import { CubeLog, type Turn } from "../cube-log";
-import { CubeController } from "../CubeController";
+import { CELEBRATE_EVERY_MS, CubeController, MIN_SOLVE_TURNS } from "../CubeController";
 import { decode, encode, type View } from "../messages";
 import { createDistance, createPieceMesh, PIECES } from "../piece-mesh";
+import { getHome } from "../worlds";
 
 const run = (state: string, moves: Move[]) => moves.reduce(applyMove, state);
 const R: Move = { axis: 0, layer: 1, turns: -1 };
@@ -308,12 +309,13 @@ describe("CubeController", () => {
     expect(cube.getTurn([0, 1, 0])).toBeNull();
     expect(cube.lift).toBe(0);
 
-    cube.play([R]);
-    cube.play([inverse(R)]);
+    const { cube: fresh } = setup();
+    fresh.play([R]);
+    fresh.play([inverse(R)]);
     let furthest = 0;
     for (let i = 0; i < 180; i++) {
-      cube.step(1 / 60);
-      if (!cube.turning) furthest = Math.max(furthest, cube.getTurn([0, 1, 0])?.angle ?? 0);
+      fresh.step(1 / 60);
+      if (!fresh.turning) furthest = Math.max(furthest, fresh.getTurn([0, 1, 0])?.angle ?? 0);
     }
     expect(furthest).toBeGreaterThan(Math.PI);
   });
@@ -392,6 +394,98 @@ describe("CubeController", () => {
     cube.pointerDown(new Vector2(15, 15), 0);
     cube.pointerUp(10);
     settle();
+  });
+});
+
+describe("solving it", () => {
+  const create = (state: string) => {
+    const cube = new CubeController(state, new PerspectiveCamera(), () => new DOMRect());
+    let solves = 0;
+    cube.onSolve = () => solves++;
+    return { cube, getSolves: () => solves };
+  };
+  const mix = repeat([R, U], Math.ceil(MIN_SOLVE_TURNS / 2));
+  const solution = [...mix].reverse().map(inverse);
+
+  it("counts once we've made enough of the turns", () => {
+    const { cube, getSolves } = create(run(SOLVED, mix));
+    for (const move of solution) cube.turnNow(move);
+    expect(getSolves()).toBe(1);
+  });
+
+  it("doesn't count undoing a turn, however often", () => {
+    const { cube, getSolves } = create(SOLVED);
+    for (const move of repeat([R, inverse(R)], MIN_SOLVE_TURNS)) cube.turnNow(move);
+    expect(getSolves()).toBe(0);
+  });
+
+  it("doesn't count making the last turn of someone else's solve", () => {
+    const { cube, getSolves } = create(run(SOLVED, [R]));
+    cube.turnNow(inverse(R));
+    expect(getSolves()).toBe(0);
+  });
+
+  it("doesn't count someone else solving it", () => {
+    const { cube, getSolves } = create(run(SOLVED, mix));
+    cube.setState(run(SOLVED, mix));
+    cube.play(solution, "them");
+    for (let i = 0; i < 1200; i++) cube.step(1 / 60);
+    expect(cube.state).toBe(SOLVED);
+    expect(getSolves()).toBe(0);
+  });
+});
+
+describe("worlds inside", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  const create = () =>
+    new CubeController(SOLVED, new PerspectiveCamera(), () => new DOMRect());
+
+  it("are open for anyone who finds it solved, until it's turned", () => {
+    const cube = create();
+    expect(cube.isOpen).toBe(false);
+    cube.setState(SOLVED);
+    expect(cube.isOpen).toBe(true);
+    cube.turnNow(R);
+    expect(cube.isOpen).toBe(false);
+  });
+
+  it("open partway through celebrating", () => {
+    const cube = create();
+    cube.setState(run(SOLVED, [R]));
+    cube.turnNow(inverse(R));
+    expect(cube.isOpen).toBe(false);
+    for (let i = 0; i < 600; i++) cube.step(1 / 60);
+    expect(cube.isOpen).toBe(true);
+  });
+
+  it("open straight away if we've celebrated recently", () => {
+    vi.useFakeTimers();
+    const cube = create();
+    cube.setState(SOLVED);
+    const undoTurn = () => {
+      cube.turnNow(R);
+      cube.turnNow(inverse(R));
+      const isCelebrating = cube.isLocked;
+      for (let i = 0; i < 600; i++) cube.step(1 / 60);
+      expect(cube.isOpen).toBe(true);
+      return isCelebrating;
+    };
+    expect(undoTurn()).toBe(true);
+    vi.advanceTimersByTime(CELEBRATE_EVERY_MS - 1);
+    expect(undoTurn()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(undoTurn()).toBe(true);
+  });
+
+  it("have a window for every part of each face", () => {
+    for (let face = 0; face < 6; face++) {
+      const homes = STICKERS.slice(face * 9, face * 9 + 9).map((sticker) => {
+        const [x, y] = getHome(sticker, new Vector3());
+        return `${x + 0},${y + 0}`;
+      });
+      expect(new Set(homes).size).toBe(9);
+    }
   });
 });
 

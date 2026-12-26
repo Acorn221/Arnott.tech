@@ -96,6 +96,15 @@ const chooseTurns = (angle: number, velocity: number) => {
 const SOLVED_END =
   SOLVED_SPIN.delay + SOLVED_SPIN.stagger * 2 + SOLVED_SPIN.seconds;
 
+/** Solving it again sooner than this goes straight to the worlds inside */
+export const CELEBRATE_EVERY_MS = 5 * 60 * 1000;
+
+/** When the worlds inside start to open, while the pieces are still on their way back */
+const OPEN_TIME = { solved: SOLVED_END * 0.5, assembly: ASSEMBLY_END * 0.45 };
+
+/** Fewer than any real solve, but enough to rule out undoing a turn or stealing the last one */
+export const MIN_SOLVE_TURNS = 15;
+
 const axisVector = (axis: Axis) => new Vector3().setComponent(axis, 1);
 
 export class CubeController {
@@ -111,6 +120,8 @@ export class CubeController {
   onView: ((view: View) => void) | null = null;
   onChange: (() => void) | null = null;
   onLockChange: (() => void) | null = null;
+  /** Called when we solve it ourselves, not when someone else does */
+  onSolve: (() => void) | null = null;
 
   /** Height of the whole cube above its resting place */
   lift = 0;
@@ -141,6 +152,9 @@ export class CubeController {
   private isOurSpin = false;
   private targetView: Quaternion | null = null;
   private solvedTime: number | null = null;
+  private lastCelebrated = -Infinity;
+  /** Turns we've made since it was last solved */
+  private ourTurns = 0;
   private assemblyTime: number | null = null;
   private drag: Drag | null = null;
   private queue: Move[] = [];
@@ -162,6 +176,16 @@ export class CubeController {
       this.assemblyTime !== null ||
       !this.hasState ||
       this.solvedTime !== null
+    );
+  }
+
+  /** Whether to show the worlds inside, which stay until a layer has been turned */
+  get isOpen() {
+    return (
+      this.hasState &&
+      (this.assemblyTime === null || this.assemblyTime > OPEN_TIME.assembly) &&
+      (this.solvedTime === null || this.solvedTime > OPEN_TIME.solved) &&
+      isSolved(this.state)
     );
   }
 
@@ -541,7 +565,12 @@ export class CubeController {
 
   private apply(move: Move) {
     this.advance(move);
-    if (isSolved(this.state)) this.solvedTime = 0;
+    if (!isSolved(this.state)) return;
+    this.ourTurns = 0;
+    const now = performance.now();
+    if (now - this.lastCelebrated < CELEBRATE_EVERY_MS) return;
+    this.lastCelebrated = now;
+    this.solvedTime = 0;
   }
 
   /** Turn a layer by hand, on top of everything seen so far */
@@ -552,8 +581,10 @@ export class CubeController {
 
   private commit(move: Move) {
     if (move.turns % 4 === 0) return;
+    const ourTurns = ++this.ourTurns;
     this.apply(move);
     this.onMove?.(move);
+    if (isSolved(this.state) && ourTurns >= MIN_SOLVE_TURNS) this.onSolve?.();
   }
 
   /** Finish whatever is still snapping into place, so fast solvers never wait */

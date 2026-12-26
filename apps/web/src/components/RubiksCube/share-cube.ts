@@ -1,6 +1,6 @@
 import { SignalingTransport } from "@/lib/sync/transports/signaling";
 
-import { isState, scramble } from "./cube";
+import { isState, scramble, SOLVED } from "./cube";
 import { CubeLog, isAfter } from "./cube-log";
 import type { CubeController } from "./CubeController";
 import { type CubeMessage, decode, encode, type LayerDrag, type View } from "./messages";
@@ -92,7 +92,8 @@ export const shareCube = (controller: CubeController) => {
   transport.onStateChange = (state) => {
     if (state !== "disconnected" || log) return;
     isOffline = true;
-    log = new CubeLog(player, scramble(), OFFLINE);
+    // Solved in development, to show the worlds inside without running the server
+    log = new CubeLog(player, import.meta.env.DEV ? SOLVED : scramble(), OFFLINE);
     showState();
   };
   transport.onPeerReachable = (peer) => {
