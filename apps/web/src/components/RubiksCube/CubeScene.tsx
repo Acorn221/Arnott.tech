@@ -512,8 +512,10 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
       drawnState.current = controller.state;
     }
 
-    // They'd stick out from behind the windows
-    if (tiles) tiles.visible = !isCovered;
+    // The windows cover everything, so anything still showing would stick out from behind them
+    for (const [i, mesh] of meshes.current.entries()) {
+      if (mesh) mesh.visible = !isCovered || (i !== TILE_MESH && controller.turning !== null);
+    }
     if (windows.current) windows.current.visible = isShown;
     if (isShown) {
       const { width, height } = gl.domElement;

@@ -20,9 +20,10 @@ export const VERTEX = `
     mat4 toWorld = modelMatrix * instanceMatrix;
     // Clear of the stickers until they're hidden, then down to just cover the cube
     float lift = mix(0.02, -0.014, smoothstep(0.7, 1.0, reveal));
-    // Cut off where they meet the windows round the corner, so there's nothing between them
+    // The cube's edges are wherever they meet the windows round the corner, so there's nothing between them
     float limit = ${1 + WINDOW_HEIGHT} + lift;
-    vec2 onFace = clamp(toHome * position.xy + home.xy, -limit, limit);
+    vec2 onFace = toHome * position.xy + home.xy;
+    onFace = mix(onFace, sign(onFace) * limit, step(1.5, abs(onFace)));
     vec2 tile = (onFace - home.xy) * toHome;
     vec4 at = toWorld * vec4(tile, lift, 1.0);
     vec3 ray = transpose(mat3(toWorld)) * (at.xyz - cameraPosition);
@@ -149,6 +150,9 @@ export const createFragment = ({ code, tint, isAerial }: World) => `
 
     // Bent like it's going into thick glass, then spread by a wide lens to fit the world in
     vec3 toSurface = normalize(vRay);
+    // Seen from so far to the side, it's only a stray line along the next face
+    float facing = -toSurface.z;
+    if (spread == 1.0 && facing < 0.014) discard;
     vec3 bent = refract(toSurface, vec3(0, 0, 1), 0.5);
     vec2 slope = bent.xy / -bent.z + vHome * 0.2;
     ${
@@ -168,6 +172,7 @@ export const createFragment = ({ code, tint, isAerial }: World) => `
       color = max(render(from, ray), 0.0);
     }
     color += tint * 0.12 * pow(1.0 - abs(toSurface.z), 4.0);
+    color = mix(tint * 0.1, color, smoothstep(0.014, 0.16, facing));
     // A wave of light with the world behind it
     float flood = 1.0 - clear;
     color = mix(color, tint * 0.75 + 0.02, flood * flood) + (tint + 0.1) * clear * flood * flood * 2.2;

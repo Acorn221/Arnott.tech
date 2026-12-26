@@ -80,7 +80,7 @@ const GLOW_FRAGMENT = `
   }
 
   void main() {
-    const int STEPS = 26;
+    const int STEPS = 14;
     vec3 ray = normalize(vAt - vEye);
     vec2 room = hitBox(vEye, ray, REACH);
     float end = room.y;
@@ -93,9 +93,6 @@ const GLOW_FRAGMENT = `
       float middle = on.x + on.y + on.z - max(on.x, max(on.y, on.z)) - min(on.x, min(on.y, on.z));
       shown = mix(0.04, 0.2, smoothstep(0.9, 1.5, middle));
     #endif
-    float size = max(end - room.x, 0.0) / float(STEPS);
-    // Uneven starts hide the steps
-    float start = 0.35 + 0.3 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
 
     vec3 toEye = normalize(vEye);
     vec3 light = vec3(0.0);
@@ -103,11 +100,18 @@ const GLOW_FRAGMENT = `
       vec3 normal = normals[i];
       // The one being looked at stands out from the rest
       float strength = mix(0.6, 2.4, smoothstep(0.35, 1.0, dot(toEye, normal)));
+      // Only steps through where there's light, or the start of it would look jagged
+      float height0 = dot(vEye, normal) - 1.5;
+      float climb = dot(ray, normal);
+      climb = abs(climb) < 0.0001 ? 0.0001 : climb;
+      vec2 lit = vec2(-height0, 1.6 - height0) / climb;
+      float from = max(room.x, min(lit.x, lit.y));
+      float size = (min(end, max(lit.x, lit.y)) - from) / float(STEPS);
+      if (size <= 0.0) continue;
       float sum = 0.0;
       for (int j = 0; j < STEPS; j++) {
-        vec3 p = vEye + ray * (room.x + (float(j) + start) * size);
+        vec3 p = vEye + ray * (from + (float(j) + 0.5) * size);
         float height = dot(p, normal) - 1.5;
-        if (height < 0.0 || height > 1.6) continue;
         vec3 across = p - normal * dot(p, normal);
         // Spreads out as it goes
         vec3 past = max(abs(across) - 1.38 - 0.3 * height, 0.0);
@@ -124,7 +128,8 @@ const GLOW_FRAGMENT = `
     // Adds light without covering up the page behind
     gl_FragColor = vec4(1.0 - exp(-light), 0.0);
     #include <colorspace_fragment>
-    gl_FragColor.rgb += (start - 0.5) / 255.0;
+    // Hides the bands between such similar colours
+    gl_FragColor.rgb += (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) - 0.5) / 255.0;
   }`;
 
 const PARTICLE_VERTEX = `
