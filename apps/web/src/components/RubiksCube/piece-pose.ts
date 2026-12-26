@@ -87,9 +87,27 @@ export class PiecePose {
     return this.matrices.every((matrix) => matrix === null);
   }
 
+  /** Every piece is off the page */
+  get isHidden() {
+    return this.pieces.every(({ away }) => away === 1);
+  }
+
   /** There's nothing left on the page to draw */
   get isGone() {
-    return this.mode === "away" && this.pieces.every(({ away }) => away === 1);
+    return this.mode === "away" && this.isHidden;
+  }
+
+  /** For when the whole cube has slid off the page */
+  hide() {
+    this.coreAway = 1;
+    for (const piece of this.pieces) Object.assign(piece, { away: 1, isHome: false });
+  }
+
+  /** Puts it together out of sight, ready to slide onto the page */
+  private gather() {
+    this.progress = 0;
+    this.coreAway = 0;
+    for (const piece of this.pieces) Object.assign(piece, { away: 0, isHome: true });
   }
 
   get canOpenWorlds() {
@@ -199,7 +217,10 @@ export class PiecePose {
     const move = (from: number, isThere: boolean, speed: number) =>
       this.canAnimate ? approach(from, Number(isThere), speed, seconds) : Number(isThere);
 
-    const isAway = mode === "away";
+    const isArriving = mode === "whole" && this.isHidden;
+    if (isArriving) this.gather();
+    // If it's whole it slides off instead, so its pieces don't fly over the words
+    const isAway = mode === "away" && (this.isHidden || !this.isWhole);
     this.coreAway = move(this.coreAway, isAway, isAway ? 3 : 4.5);
     this.core.set(0, -outside * this.coreAway ** 2, 0).applyQuaternion(view.clone().invert());
 
@@ -246,6 +267,6 @@ export class PiecePose {
 
     if (this.isGone) return false;
     const isFloating = this.canAnimate && !this.isWhole;
-    return isFloating || this.kickSpeed.lengthSq() > 0;
+    return isArriving || isFloating || this.kickSpeed.lengthSq() > 0;
   }
 }

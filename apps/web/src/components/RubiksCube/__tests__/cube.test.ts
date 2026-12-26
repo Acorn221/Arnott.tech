@@ -576,20 +576,16 @@ describe("PiecePose", () => {
     expect(pose.isWhole).toBe(false);
   });
 
-  it.each<Mode>(["home", "away"])(
-    "waits for the worlds to close before moving any pieces (%s)",
-    (mode) => {
+  it("waits for the worlds to close before moving any pieces", () => {
       const { cube, pose, run } = setup("home");
       pose.isNear = true;
       run(3);
       pose.isNear = false;
-      pose.mode = mode;
       for (let i = 0; i < 60; i++) pose.step(cube, cube.orientation, 0, true, 1 / 60);
       expect(pose.isWhole).toBe(true);
       run(1);
       expect(pose.isWhole).toBe(false);
-    },
-  );
+  });
 
   it("switches between neatly exploded and drifting by itself", () => {
     const { pose, run, cube } = setup("home");
@@ -627,6 +623,18 @@ describe("PiecePose", () => {
     expect(run(3)).toBe(false);
     expect(pose.isWhole).toBe(true);
     expect(pose.canOpenWorlds).toBe(false);
+  });
+
+  it("arrives and leaves in one piece on pages with more words", () => {
+    const { pose, run } = setup("whole");
+    run(1 / 60);
+    expect(pose.isWhole).toBe(true);
+    pose.mode = "away";
+    run(1);
+    expect(pose.isWhole).toBe(true);
+    pose.hide();
+    expect(run(1 / 60)).toBe(false);
+    expect(pose.isGone).toBe(true);
   });
 
   it("flies off the page, and then stops", () => {

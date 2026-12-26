@@ -9,7 +9,7 @@ const RubiksCube = lazy(() =>
 );
 
 /** Narrower than this and it would be behind the words, on pages with more of them */
-const wide = window.matchMedia("(min-width: 960px)");
+const wide = window.matchMedia("(min-width: 1000px)");
 const onResize = (callback: () => void) => {
   wide.addEventListener("change", callback);
   return () => wide.removeEventListener("change", callback);

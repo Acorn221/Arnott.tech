@@ -27,6 +27,9 @@ const getPixelRatio = (width: number, height: number) => {
   return Math.max(1, Math.min(wanted, Math.sqrt(MAX_PIXELS / (width * height))));
 };
 
+/** How far past the side is out of sight, in pieces */
+const OFF_PAGE = 4;
+
 /** Moves the picture, not the cube, so grabbing it still works */
 const Framing = ({ pose, mode }: { pose: PiecePose; mode: Mode }) => {
   const camera = useThree((state) => state.camera) as PerspectiveCamera;
@@ -45,14 +48,19 @@ const Framing = ({ pose, mode }: { pose: PiecePose; mode: Mode }) => {
     // It leaves from wherever it was
     const gap = getGap();
     const isLeaving = mode === "away" && lastSize.current !== "";
-    const goal = isLeaving ? pose.spot : (gap ?? getSpot(mode, width, height));
+    const offPage = (spot: Spot) => ({ ...spot, x: width + spot.size * OFF_PAGE });
+    let goal = gap ?? getSpot(mode, width, height);
+    if (isLeaving) goal = pose.isWhole ? offPage(pose.spot) : pose.spot;
+    // Slides in once it's ready
+    const isWaiting = mode === "whole" && pose.isHidden;
+    if (isWaiting) goal = offPage(goal);
     // Scrolls with the page, rather than catching up with it
     if (gap) pose.spot = { ...pose.spot, y: pose.spot.y + lastScroll.current - window.scrollY };
     lastScroll.current = window.scrollY;
     const size = `${width}x${height}`;
     const isResized = lastSize.current !== size;
     lastSize.current = size;
-    const amount = isResized || !pose.canAnimate ? 1 : 1 - Math.exp(-4 * Math.min(delta, 1 / 30));
+    const amount = isResized || isWaiting || !pose.canAnimate ? 1 : 1 - Math.exp(-4 * Math.min(delta, 1 / 30));
     const next = Object.fromEntries(
       (["x", "y", "size"] as const).map((key) => [
         key,
@@ -61,6 +69,7 @@ const Framing = ({ pose, mode }: { pose: PiecePose; mode: Mode }) => {
     ) as unknown as Spot;
     pose.spot = next;
     pose.page = { width, height };
+    if (isLeaving && pose.isWhole && goal.x - next.x < next.size) pose.hide();
     camera.fov = MathUtils.radToDeg(2 * Math.atan(height / next.size / 2 / CAMERA.distance));
     camera.setViewOffset(width, height, width / 2 - next.x, height / 2 - next.y, width, height);
     if (Math.hypot(goal.x - next.x, goal.y - next.y, goal.size - next.size) > 0.3) invalidate();
