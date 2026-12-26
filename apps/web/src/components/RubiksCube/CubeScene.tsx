@@ -18,7 +18,7 @@ import {
 import { applyMove, CUBIES, getStickerIndex, SOLVED, STICKERS, type Vec } from "./cube";
 import { CubeController } from "./CubeController";
 import { createTileGeometry } from "./geometry";
-import { createMaterials } from "./materials";
+import { createMaterials, surfacePixels } from "./materials";
 import { MAGNET } from "./piece-mesh";
 import { MAGNETS, type Part, PIECE_PARTS, pieceGeometries } from "./pieces";
 import { shareCube } from "./share-cube";
@@ -286,7 +286,8 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
   const setDpr = useThree((state) => state.setDpr);
   const fullDpr = useThree((state) => state.viewport.initialDpr);
 
-  const { tile, plastic, magnet } = useMemo(createMaterials, []);
+  const surface = use(surfacePixels);
+  const { tile, plastic, magnet } = useMemo(() => createMaterials(surface), [surface]);
   const pieces = use(pieceGeometries);
   const geometries = useMemo(() => {
     const tileGeometry = createTileGeometry();
