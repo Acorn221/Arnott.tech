@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router";
 
 import { projects, visibleProjects } from "@/content/work/projects";
 import { useTitle } from "@/hooks/useTitle";
+import { BackLink } from "@/misc/BackLink";
 import { NotFound } from "@/pages/NotFound";
 
 import { LINK_KINDS } from "./links";
@@ -18,6 +19,7 @@ export const ProjectPage = () => {
 
   return (
     <article className="flex max-w-[480px] flex-col gap-[1.1em]">
+      <BackLink to="/work">Work</BackLink>
       <h1>{title}</h1>
       <p>{text}</p>
       <p className="flex flex-wrap gap-x-6">

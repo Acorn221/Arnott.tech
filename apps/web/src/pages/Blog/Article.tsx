@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 
 import { articles } from "@/content/blog/articles";
 import { useTitle } from "@/hooks/useTitle";
+import { BackLink } from "@/misc/BackLink";
 import { NotFound } from "@/pages/NotFound";
 
 import { formatDate } from "./formatDate";
@@ -62,7 +63,8 @@ export const Article = () => {
 
   return (
     <article className="max-w-[640px]">
-      <h1>{article.title}</h1>
+      <BackLink to="/blog">Writing</BackLink>
+      <h1 className="mt-[1.1em]">{article.title}</h1>
       <time dateTime={article.publishedAt.toISOString()} className="text-quiet">
         {formatDate(article.publishedAt)}
       </time>

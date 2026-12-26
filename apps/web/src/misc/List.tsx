@@ -20,7 +20,7 @@ export const ListItem = ({ title, note, href, children }: ListItemProps) => {
     <li className="relative flex items-center justify-between gap-4 border-t border-line py-3">
       <div>
       {href.startsWith("/") ? (
-        <Link to={href} className={className}>
+        <Link to={href} state={{ isFromList: true }} className={className}>
           {title}
         </Link>
       ) : (
