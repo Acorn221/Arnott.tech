@@ -4,10 +4,12 @@ import {
   LinearMipmapLinearFilter,
   MeshPhysicalMaterial,
   RepeatWrapping,
+  type Texture,
   type WebGLProgramParametersWithUniforms,
 } from "three";
 
 import { TILE_CORNER, TILE_HALF } from "./geometry";
+import { MAGNET } from "./piece-mesh";
 import { SIZE } from "./surface";
 
 const STRAIGHT = (TILE_HALF - TILE_CORNER).toFixed(4);
@@ -98,7 +100,7 @@ const ALONG = `
 /** The slight noise of a camera sensor */
 const GRAIN = "gl_FragColor.rgb += grainNoise(gl_FragCoord.xy) * 0.014 * gl_FragColor.a;";
 
-export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
+export const createMaterials = (surface: Uint8Array<ArrayBuffer>, studio: Texture) => {
   const surfaceMap = { value: createSurfaceTexture(surface) };
 
   /** Light from above catching the edges, so black plastic still has an outline on a dark page */
@@ -112,6 +114,7 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
   };
 
   const tile = new MeshPhysicalMaterial({
+    envMap: studio,
     roughness: 0.6,
     specularIntensity: 0.25,
     clearcoat: 1,
@@ -146,6 +149,10 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
     inject(shader, "fragmentShader", "clearcoat_normal_fragment_begin", "clearcoatNormal = normal;");
     inject(shader, "fragmentShader", "lights_physical_fragment", `
       material.clearcoatRoughness = clamp(material.clearcoatRoughness + smudge * smudge * 0.1 + scratch * 0.2 + age * 0.06, 0.04, 1.0);`);
+    // Only the gloss reflects the studio's lights, or they'd wash out the colours
+    inject(shader, "fragmentShader", "lights_fragment_maps", `
+      iblIrradiance *= 0.25;
+      radiance *= 0.25;`);
     inject(shader, "fragmentShader", "aomap_fragment", `${OCCLUDE}
       clearcoatSpecularIndirect *= occlusion;`);
     inject(shader, "fragmentShader", "dithering_fragment", GRAIN);
@@ -250,8 +257,8 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
     inject(shader, "fragmentShader", "dithering_fragment", GRAIN);
   };
 
-  /** Screws, springs and magnets: not quite as bright as they were */
-  const steel = new MeshPhysicalMaterial({ color: "#a3a5a9", metalness: 1, roughness: 0.34 });
+  /** Screws and springs: not quite as bright as they were */
+  const steel = new MeshPhysicalMaterial({ envMap: studio, envMapIntensity: 0.6, color: "#a3a5a9", metalness: 1, roughness: 0.34 });
   steel.onBeforeCompile = (shader) => {
     shader.uniforms.surfaceMap = surfaceMap;
     inject(shader, "vertexShader", "common", VERTEX_COMMON);
@@ -268,5 +275,27 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
       normal = normalize(normal - along * 0.15);`);
     inject(shader, "fragmentShader", "dithering_fragment", GRAIN);
   };
-  return { tile, plastic, core, steel, exposure, rim };
+
+  /** Magnets are plated in nickel, which is shinier and a little warmer */
+  const nickel = new MeshPhysicalMaterial({ envMap: studio, envMapIntensity: 0.8, color: "#b9b4ab", metalness: 1, roughness: 0.17 });
+  nickel.onBeforeCompile = (shader) => {
+    shader.uniforms.surfaceMap = surfaceMap;
+    inject(shader, "vertexShader", "common", `attribute vec2 wearOffset;\nvarying vec2 vWear;${VERTEX_COMMON}`);
+    inject(shader, "vertexShader", "begin_vertex", `${VERTEX_MAIN}\nvWear = wearOffset;`);
+    inject(shader, "fragmentShader", "common", `varying vec2 vWear;${FRAGMENT_COMMON}`);
+    inject(shader, "fragmentShader", "color_fragment", `
+      ${coverSides(2.2, "vWear")}
+      float smudge = surfaceDetail.b;
+      float scratch = surfaceDetail.a;
+      // The hole it's in shades the rim
+      float occlusion = 1.0 - 0.75 * smoothstep(${(MAGNET.radius - 0.022).toFixed(4)}, ${MAGNET.radius.toFixed(4)}, length(vLocal.xz));
+      diffuseColor.rgb *= 1.0 - smudge * 0.12 - scratch * 0.15;`);
+    inject(shader, "fragmentShader", "roughnessmap_fragment", `
+      roughnessFactor = clamp(roughnessFactor + smudge * smudge * 0.16 + scratch * 0.15, 0.1, 1.0);`);
+    inject(shader, "fragmentShader", "normal_fragment_maps", `${ALONG}
+      normal = normalize(normal - along * 0.1);`);
+    inject(shader, "fragmentShader", "aomap_fragment", OCCLUDE);
+    inject(shader, "fragmentShader", "dithering_fragment", GRAIN);
+  };
+  return { tile, plastic, core, steel, nickel, exposure, rim };
 };

@@ -12,7 +12,7 @@ export const PIECES: Vec[] = [
 ];
 /** Hole up the middle of each center, for the screw and spring that hold it on */
 const BORE = { radius: 0.165, end: 1.3 };
-export const MAGNET = { offset: 1.29, radius: 0.085, recess: 0.05 };
+export const MAGNET = { offset: 1.29, radius: 0.085, recess: 0.02 };
 
 const length2 = (a: number, b: number) => Math.sqrt(a * a + b * b);
 const length3 = (a: number, b: number, c: number) =>

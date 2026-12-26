@@ -32,6 +32,7 @@ import { MAGNET } from "./piece-mesh";
 import type { PiecePose } from "./piece-pose";
 import { cubeGeometries, MAGNETS, type Part, PIECE_PARTS } from "./pieces";
 import { shareCube } from "./share-cube";
+import { createStudio } from "./studio";
 import { createWorlds, WINDOWS_PER_WORLD } from "./worlds";
 import { WINDOW_HEIGHT } from "./worlds/shader";
 import { WorldsPass } from "./WorldsPass";
@@ -336,7 +337,12 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
   const invalidate = useThree((state) => state.invalidate);
 
   const surface = use(surfacePixels);
-  const { tile, plastic, core: corePlastic, steel, exposure, rim } = useMemo(() => createMaterials(surface), [surface]);
+  const studio = useMemo(() => createStudio(gl), [gl]);
+  useEffect(() => () => studio.dispose(), [studio]);
+  const { tile, plastic, core: corePlastic, steel, nickel, exposure, rim } = useMemo(
+    () => createMaterials(surface, studio.texture),
+    [surface, studio],
+  );
   const { pieces, core: coreGeometry } = use(cubeGeometries);
   const geometries = useMemo(() => {
     const tileGeometry = createTileGeometry();
@@ -349,9 +355,11 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
         new InstancedBufferAttribute(new Float32Array(length * 3), 3),
       );
     }
+    const magnetGeometry = createMagnetGeometry(MAGNET.radius);
+    addWear(magnetGeometry, MAGNETS.length, 5);
     return [
       ...pieces,
-      createMagnetGeometry(MAGNET.radius),
+      magnetGeometry,
       tileGeometry,
     ];
   }, [pieces]);
@@ -587,7 +595,7 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
 
   return (
     <>
-      {/* Dark apart from the studio lights, so the gloss has something to reflect */}
+      {/* Dark apart from the studio lights, for the plastic. Glossier things have their own */}
       <hemisphereLight args={["#ffffff", "#9aa3b5", FILL]} />
       <Environment resolution={512} frames={1}>
         {STUDIO.map(({ position, scale, intensity }) => (
@@ -626,7 +634,7 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
             ref={(mesh) => {
               meshes.current[i] = mesh;
             }}
-            args={[geometries[i], [plastic, plastic, plastic, steel, tile][i], parts.length]}
+            args={[geometries[i], [plastic, plastic, plastic, nickel, tile][i], parts.length]}
             castShadow
             receiveShadow
             frustumCulled={false}

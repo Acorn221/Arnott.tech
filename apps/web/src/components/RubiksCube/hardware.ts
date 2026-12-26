@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, CylinderGeometry, Float32BufferAttribute, LatheGeometry, MathUtils, Matrix4, Quaternion, TubeGeometry, Vector2, Vector3 } from "three";
+import { CatmullRomCurve3, Float32BufferAttribute, LatheGeometry, MathUtils, Matrix4, Quaternion, TubeGeometry, Vector2, Vector3 } from "three";
 
 import { CUBIES } from "./cube";
 
@@ -64,7 +64,22 @@ export const createSpringGeometry = () => {
   return geometry;
 };
 
-export const createMagnetGeometry = (radius: number) => new CylinderGeometry(radius, radius, 0.05, 32);
+/** A plated disc, facing up and down, with the rounded edges they all have */
+export const createMagnetGeometry = (radius: number) => {
+  const half = 0.025;
+  const bevel = 0.012;
+  const steps = 6;
+  const corner = Array.from({ length: steps + 1 }, (_, i) => {
+    const angle = (i / steps) * (Math.PI / 2);
+    return new Vector2(radius - bevel + Math.cos(angle) * bevel, half - bevel + Math.sin(angle) * bevel);
+  });
+  // Very slightly domed, as the plating is thicker towards the edges
+  const inside = radius - bevel;
+  const top = [0.8, 0.6, 0.4, 0.2, 0].map((n) => new Vector2(inside * n, half + 0.0035 * (1 - n * n)));
+  const upper = [...corner, ...top];
+  const lower = upper.map(({ x, y }) => new Vector2(x, -y)).reverse();
+  return new LatheGeometry([...lower, ...upper], 48);
+};
 
 const UP = new Vector3(0, 1, 0);
 
