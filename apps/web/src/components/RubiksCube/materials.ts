@@ -190,20 +190,17 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
       diffuseColor.rgb *= 0.85 + 0.4 * smudge;
       diffuseColor.rgb += edge * 0.02 * smudge + scratch * 0.035;
 
-      // Years of turning: rubbed in rings around the axis, with dust where nothing rubs
+      // Lightly used: faint rings where the layers rub, and a little dust where they don't
       float inside = smoothstep(0.03, 0.12, depth);
       vec2 ring = vec2(length(flatUv) * 1.9, atan(flatUv.y, flatUv.x) * 0.035);
-      vec4 rings = texture2D(surfaceMap, ring + vWear);
+      float rings = texture2D(surfaceMap, ring + vWear).b;
       float touching = smoothstep(0.35, 0.9, vSurface.r) * smoothstep(0.75, 0.97, max(facing.x, max(facing.y, facing.z)));
-      float rubbed = inside * touching * smoothstep(0.35, 0.95, rings.b * 0.75 + rings.a * 0.6);
-      float dusty = inside * smoothstep(0.25, 0.95, (1.0 - vSurface.r) * 0.75 + smudge * 0.45);
-      // Lube that's been pushed around until it's patchy
-      float greasy = inside * smoothstep(0.5, 0.72, surfaceDetail.b * 0.4 + texture2D(surfaceMap, (vLocal.xy + vLocal.zz) * 0.17 + vWear.yx).b * 0.6) * (1.0 - dusty);
-      diffuseColor.rgb += rubbed * vec3(0.05, 0.05, 0.052) + inside * edge * 0.05;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.104, 0.089), dusty * 0.5);`);
+      float rubbed = inside * touching * smoothstep(0.4, 0.9, rings);
+      float dusty = inside * smoothstep(0.5, 1.0, (1.0 - vSurface.r) * 0.75 + smudge * 0.35);
+      diffuseColor.rgb += rubbed * 0.014 + inside * edge * 0.018 + dusty * 0.008;`);
     inject(shader, "fragmentShader", "roughnessmap_fragment", `
       roughnessFactor = clamp(roughnessFactor + smudge * 0.12 - edge * 0.08 + scratch * 0.1, 0.1, 1.0);
-      roughnessFactor = clamp(roughnessFactor - rubbed * 0.2 - greasy * 0.36 + dusty * 0.3, 0.16, 1.0);`);
+      roughnessFactor = clamp(roughnessFactor - rubbed * 0.14 + dusty * 0.1, 0.1, 1.0);`);
     inject(shader, "fragmentShader", "normal_fragment_maps", `
       ${ALONG}
       normal = normalize(normal - along * 0.4);`);
@@ -211,11 +208,11 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
     inject(shader, "fragmentShader", "dithering_fragment", GRAIN);
   };
 
-  /** Pale plastic in the very middle, which shows every bit of dirt */
+  /** The same kind of plastic, moulded in one piece */
   const core = new MeshPhysicalMaterial({
-    color: "#c9bfa6",
-    roughness: 0.55,
-    specularIntensity: 0.5,
+    color: "#2b2c2f",
+    roughness: 0.4,
+    specularIntensity: 0.8,
   });
   /** How much of the light the pieces around it let through */
   const exposure = { value: 0 };
@@ -227,32 +224,20 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
     inject(shader, "fragmentShader", "common", `uniform float exposure;\nvarying vec2 vSurface;${FRAGMENT_COMMON}`);
     inject(shader, "fragmentShader", "color_fragment", `
       ${coverSides(0.7, "0.31")}
-      vec4 stains = texture2D(surfaceMap, vLocal.yz * 0.33) * sides.x
-        + texture2D(surfaceMap, vLocal.zx * 0.33 + 0.4) * sides.y
-        + texture2D(surfaceMap, vLocal.xy * 0.33 + 0.7) * sides.z;
       float scratch = surfaceDetail.a;
       float open = clamp(vSurface.r, 0.0, 1.0);
-      float occlusion = open * mix(0.12, 1.0, exposure);
-
-      // Black dust from the pieces, packed into the corners and wiped off what sticks out
-      float grime = smoothstep(0.22, 0.8, (1.0 - open) * 0.95 + surfaceDetail.b * 0.55 - vSurface.g * 0.12);
-      float film = smoothstep(0.2, 0.7, stains.b) * 0.8;
-      float farthest = max(abs(vLocal.x), max(abs(vLocal.y), abs(vLocal.z)));
-      // The centers spin on the ends of the posts
-      float worn = smoothstep(0.55, 0.585, farthest);
-      float rings = texture2D(surfaceMap, vec2(length(flatUv) * 3.1, atan(flatUv.y, flatUv.x) * 0.03)).b;
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.62, 0.45), film);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018, 0.016, 0.014), max(grime * 0.9, worn * smoothstep(0.2, 0.8, rings) * 0.75));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.027, 0.023), scratch * 0.55);`);
+      float occlusion = mix(0.35, 1.0, open) * mix(0.12, 1.0, exposure);
+      diffuseColor.rgb *= 0.9 + 0.2 * surfaceDetail.b;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09), scratch * 0.2);`);
     inject(shader, "fragmentShader", "roughnessmap_fragment", `
-      roughnessFactor = clamp(roughnessFactor + grime * 0.3 - film * 0.45 - worn * 0.2 + scratch * 0.15, 0.2, 1.0);`);
+      roughnessFactor = clamp(roughnessFactor + surfaceDetail.b * 0.15 + scratch * 0.1, 0.2, 1.0);`);
     inject(shader, "fragmentShader", "normal_fragment_maps", `${ALONG}
-      normal = normalize(normal - along * 0.45);`);
+      normal = normalize(normal - along * 0.25);`);
     inject(shader, "fragmentShader", "aomap_fragment", OCCLUDE);
     inject(shader, "fragmentShader", "dithering_fragment", GRAIN);
   };
 
-  /** Screws, springs and magnets: bright once, now dull with a film of grease */
+  /** Screws, springs and magnets: not quite as bright as they were */
   const steel = new MeshPhysicalMaterial({ color: "#a3a5a9", metalness: 1, roughness: 0.34 });
   steel.onBeforeCompile = (shader) => {
     shader.uniforms.surfaceMap = surfaceMap;
@@ -262,12 +247,12 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
     inject(shader, "fragmentShader", "color_fragment", `
       ${coverSides(1.7, "0.13")}
       float tarnish = smoothstep(0.35, 0.85, surfaceDetail.b);
-      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.36, 0.3), tarnish);
-      diffuseColor.rgb *= 1.0 - surfaceDetail.a * 0.4;`);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72), tarnish);
+      diffuseColor.rgb *= 1.0 - surfaceDetail.a * 0.2;`);
     inject(shader, "fragmentShader", "roughnessmap_fragment", `
-      roughnessFactor = clamp(roughnessFactor + tarnish * 0.32 + surfaceDetail.a * 0.2, 0.2, 1.0);`);
+      roughnessFactor = clamp(roughnessFactor + tarnish * 0.12 + surfaceDetail.a * 0.1, 0.2, 1.0);`);
     inject(shader, "fragmentShader", "normal_fragment_maps", `${ALONG}
-      normal = normalize(normal - along * 0.35);`);
+      normal = normalize(normal - along * 0.15);`);
     inject(shader, "fragmentShader", "dithering_fragment", GRAIN);
   };
   return { tile, plastic, core, steel, exposure };

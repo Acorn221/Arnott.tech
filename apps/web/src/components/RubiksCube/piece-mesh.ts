@@ -95,24 +95,21 @@ export const createDistance = (piece: Vec) => {
   };
 };
 
-const CORE = { ball: 0.34, post: 0.19, collar: 0.255, length: 0.6 };
+const CORE = { ball: 0.4, post: 0.175, length: 0.6, rounding: 0.035 };
 
 /** Signed distance to the part in the middle that all six centers are screwed to */
 export const getCoreDistance = (p: Vec) => {
   let distance = length3(p[0], p[1], p[2]) - CORE.ball;
-  let hole = Infinity;
   for (let axis = 0; axis < 3; axis++) {
-    const radius = length2(p[(axis + 1) % 3], p[(axis + 2) % 3]);
-    const along = Math.abs(p[axis]);
-    const post = Math.max(radius - CORE.post, along - CORE.length + 0.02);
-    const collar = Math.max(radius - CORE.collar, Math.abs(along - 0.4) - 0.022);
-    distance = fuse(distance, fuse(post - 0.012, collar - 0.012, 0.03), 0.07);
-    hole = Math.min(hole, Math.max(radius - 0.085, 0.45 - along));
+    const across = length2(p[(axis + 1) % 3], p[(axis + 2) % 3]) - CORE.post + CORE.rounding;
+    const along = Math.abs(p[axis]) - CORE.length + CORE.rounding;
+    const post =
+      length2(Math.max(across, 0), Math.max(along, 0)) +
+      Math.min(Math.max(across, along), 0) -
+      CORE.rounding;
+    distance = fuse(distance, post, 0.06);
   }
-  // Hollowed out between the posts, so it cools evenly in the mould
-  const [x, y, z] = p.map((n) => Math.abs(n) - 0.235);
-  hole = Math.min(hole, length3(x, y, z) - 0.1);
-  return carve(distance, hole);
+  return distance;
 };
 
 export const createCoreMesh = (cell: number) =>
