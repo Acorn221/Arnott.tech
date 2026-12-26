@@ -4,10 +4,6 @@ import { MARCH, type World } from "./shader";
 export const arctic: World = {
   tint: "vec3(0.55, 0.9, 1.0)",
   isAerial: true,
-  leak: {
-    glow: "#58ffd8",
-    flicker: (time) => 0.9 + 0.2 * Math.sin(time * 0.6),
-  },
   code: `
   const int STEPS = 70;
   const float STRIDE = 0.6;

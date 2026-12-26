@@ -559,7 +559,7 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
     if (windows.current) windows.current.visible = isShown;
     if (isShown) {
       const { width, height } = gl.domElement;
-      worlds.aura.step(width, height, controller.turning?.angle ?? 0);
+      for (const { embers } of worlds.worlds) embers?.setResolution(width, height);
     }
     if (!isOpen) placedState.current = "";
     if (isOpen && placedState.current !== controller.state) assignWindows();
@@ -624,9 +624,9 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
               frustumCulled={false}
             />
           ))}
-          {worlds.aura.objects.map((object) => (
-            <primitive key={object.uuid} object={object} />
-          ))}
+          {worlds.worlds.map(
+            ({ color, embers }) => embers && <primitive key={color} object={embers.points} />,
+          )}
         </group>
         {AXLES.map((rotation) => (
           <mesh key={rotation.join()} rotation={rotation} material={magnet}>

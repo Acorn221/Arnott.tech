@@ -2,8 +2,8 @@ import { InstancedBufferAttribute, PlaneGeometry, ShaderMaterial, Vector3 } from
 
 import type { Sticker, Vec } from "../cube";
 import { arctic } from "./arctic";
-import { createAura } from "./aura";
 import { canyon } from "./canyon";
+import { createEmbers } from "./embers";
 import { farmland } from "./farmland";
 import { ocean } from "./ocean";
 import { rainforest } from "./rainforest";
@@ -42,13 +42,7 @@ export const createWorlds = () => {
   const time = { value: 21.6 };
   const reveal = { value: 0 };
 
-  const aura = createAura(
-    Object.values(WORLDS).map(({ leak }) => leak),
-    time,
-    reveal,
-  );
-
-  const worlds = Object.entries(WORLDS).map(([color, world], which) => {
+  const worlds = Object.entries(WORLDS).map(([color, world]) => {
     const geometry = new PlaneGeometry(1.006, 1.006);
     const home = new InstancedBufferAttribute(new Float32Array(WINDOWS_PER_WORLD * 4), 4);
     geometry.setAttribute("home", home);
@@ -58,24 +52,25 @@ export const createWorlds = () => {
       fragmentShader: createFragment(world),
       transparent: true,
     });
+    const embers = world.embers && createEmbers(world.embers, time, reveal);
     return {
       color,
       geometry,
       material,
+      embers,
       /** Fix a window to the part of the world it's in front of, however its piece moves next */
       place(i: number, sticker: Sticker, right: Vector3) {
         home.setXYZW(i, ...getHome(sticker, right));
         home.needsUpdate = true;
         const normal = new Vector3(...sticker.normal);
         const up = new Vector3(...getUp(sticker.normal));
-        aura.face(which, up.clone().cross(normal), up, normal);
+        embers?.face(up.clone().cross(normal), up, normal);
       },
     };
   });
 
   return {
     worlds,
-    aura,
     step(seconds: number, isOpen: boolean, canAnimate: boolean) {
       const change = isOpen ? seconds / OPEN_SECONDS : -seconds / CLOSE_SECONDS;
       reveal.value = canAnimate
@@ -88,8 +83,8 @@ export const createWorlds = () => {
       };
     },
     dispose() {
-      aura.dispose();
-      for (const { geometry, material } of worlds) {
+      for (const { geometry, material, embers } of worlds) {
+        embers?.dispose();
         geometry.dispose();
         material.dispose();
       }

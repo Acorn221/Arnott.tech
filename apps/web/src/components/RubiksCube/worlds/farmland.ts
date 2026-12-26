@@ -4,9 +4,6 @@ import { MARCH, type World } from "./shader";
 export const farmland: World = {
   tint: "vec3(1.0, 0.72, 0.12)",
   isAerial: true,
-  leak: {
-    glow: "#ffc21f",
-  },
   code: `
   const int STEPS = 70;
   const float STRIDE = 0.8;

@@ -3,9 +3,6 @@ import { MARCH, type World } from "./shader";
 /** Desert canyons at sunset. The sand hasn't quite covered a bank vault. */
 export const canyon: World = {
   tint: "vec3(1.0, 0.4, 0.08)",
-  leak: {
-    glow: "#ff8a1f",
-  },
   code: `
   const int STEPS = 80;
   const float STRIDE = 0.65;

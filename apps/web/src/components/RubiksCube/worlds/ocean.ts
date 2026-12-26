@@ -3,11 +3,6 @@ import { MARCH, type World } from "./shader";
 /** A stormy sea at night, with a lighthouse. Somewhere in it, a letter in a bottle. */
 export const ocean: World = {
   tint: "vec3(0.1, 0.35, 1.0)",
-  leak: {
-    glow: "#1f7dff",
-    // Flares as the lighthouse beam swings past, in time with `facing` below
-    flicker: (time) => 0.85 + 1.5 * Math.cos(time * 0.75 - 1.745) ** 40,
-  },
   code: `
   const int STEPS = 70;
   const float STRIDE = 0.75;

@@ -3,9 +3,6 @@ import { MARCH, type World } from "./shader";
 /** A misty rainforest at dawn. There's a paper boat on the river. */
 export const rainforest: World = {
   tint: "vec3(0.15, 0.9, 0.3)",
-  leak: {
-    glow: "#35e05a",
-  },
   code: `
   const int STEPS = 90;
   const float STRIDE = 0.7;

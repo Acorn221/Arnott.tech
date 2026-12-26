@@ -3,11 +3,7 @@ import { MARCH, type World } from "./shader";
 /** An erupting volcano. Someone's left their lighter on a rock. */
 export const volcano: World = {
   tint: "vec3(1.0, 0.12, 0.03)",
-  leak: {
-    glow: "#ff3407",
-    flicker: (time) => 1 + 0.16 * Math.sin(time * 1.3) + 0.1 * Math.sin(time * 7.1),
-    particles: { color: "#ff6a1c", rise: 0.9, sway: 0.4, speed: 0.17, size: 0.026 },
-  },
+  embers: { color: "#ff6a1c", rise: 0.9, sway: 0.4, speed: 0.17, size: 0.026 },
   code: `
   const int STEPS = 80;
   const float STRIDE = 0.62;

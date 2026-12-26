@@ -1,4 +1,4 @@
-import type { Leak } from "./aura";
+import type { Embers } from "./embers";
 
 /** How far windows are from the middle of their piece: just above the tiles */
 export const WINDOW_HEIGHT = 0.508;
@@ -126,8 +126,7 @@ export interface World {
   tint: string;
   /** Looked down into from the sky, for the top and bottom of the cube */
   isAerial?: boolean;
-  /** What gets out through the windows */
-  leak: Leak;
+  embers?: Embers;
 }
 
 export const createFragment = ({ code, tint, isAerial }: World) => `
