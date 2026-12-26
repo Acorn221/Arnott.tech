@@ -6,7 +6,7 @@ import { getEmail } from "./util/misc";
 export const Home = () => (
   <div className="pointer-events-none flex flex-col gap-[1.1em] [&>:not([data-cube-gap])]:pointer-events-auto [&>:not([data-cube-gap])]:w-fit">
     <h1 className="sr-only">James Arnott</h1>
-    <img src={photo} alt="James Arnott" width={128} height={128} className="h-20 w-20 rounded-[14%] md:h-32 md:w-32" />
+    <img src={photo} alt="James Arnott" width={128} height={128} className="h-20 w-20 rounded-full md:h-32 md:w-32" />
     <p>
       @{" "}
       <a href={BAY_AREA_LABS_URL} className="link tap">
