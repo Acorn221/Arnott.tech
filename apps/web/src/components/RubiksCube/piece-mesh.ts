@@ -10,11 +10,19 @@ export const PIECES: Vec[] = [
   [1, 1, 0],
   [1, 1, 1],
 ];
+/** Hole up the middle of each center, for the screw and spring that hold it on */
+const BORE = { radius: 0.165, end: 1.3 };
 export const MAGNET = { offset: 1.29, radius: 0.085, recess: 0.05 };
 
 const length2 = (a: number, b: number) => Math.sqrt(a * a + b * b);
 const length3 = (a: number, b: number, c: number) =>
   Math.sqrt(a * a + b * b + c * c);
+
+/** Join two shapes with a rounded crease, like moulded plastic */
+const fuse = (a: number, b: number, softness: number) => {
+  const blend = Math.max(softness - Math.abs(a - b), 0) / softness;
+  return Math.min(a, b) - (blend * blend * softness) / 4;
+};
 
 /** Cut a hole, leaving a slightly rounded edge */
 const carve = (solid: number, hole: number) => {
@@ -41,6 +49,7 @@ const seam = (radius: number) =>
 
 /** Signed distance to a piece, in the coordinates of the whole cube */
 export const createDistance = (piece: Vec) => {
+  const isCenter = piece.filter(Boolean).length === 1;
   const magnetAxes = piece.every((n) => n === 1) ? [0, 1, 2] : piece[1] === 1 ? [2] : [];
 
   return (p: Vec) => {
@@ -63,6 +72,10 @@ export const createDistance = (piece: Vec) => {
     distance = Math.max(distance, CORE_RADIUS - length3(p[0], p[1], p[2]));
 
     if (distance > 0.1) return distance;
+    if (isCenter) {
+      const hole = Math.max(length2(p[1], p[2]) - BORE.radius, p[0] - BORE.end);
+      distance = carve(distance, hole);
+    }
     for (const axis of magnetAxes) {
       const radius = length2(
         p[(axis + 1) % 3] - MAGNET.offset,
@@ -82,6 +95,29 @@ export const createDistance = (piece: Vec) => {
   };
 };
 
+const CORE = { ball: 0.34, post: 0.19, collar: 0.255, length: 0.6 };
+
+/** Signed distance to the part in the middle that all six centers are screwed to */
+export const getCoreDistance = (p: Vec) => {
+  let distance = length3(p[0], p[1], p[2]) - CORE.ball;
+  let hole = Infinity;
+  for (let axis = 0; axis < 3; axis++) {
+    const radius = length2(p[(axis + 1) % 3], p[(axis + 2) % 3]);
+    const along = Math.abs(p[axis]);
+    const post = Math.max(radius - CORE.post, along - CORE.length + 0.02);
+    const collar = Math.max(radius - CORE.collar, Math.abs(along - 0.4) - 0.022);
+    distance = fuse(distance, fuse(post - 0.012, collar - 0.012, 0.03), 0.07);
+    hole = Math.min(hole, Math.max(radius - 0.085, 0.45 - along));
+  }
+  // Hollowed out between the posts, so it cools evenly in the mould
+  const [x, y, z] = p.map((n) => Math.abs(n) - 0.235);
+  hole = Math.min(hole, length3(x, y, z) - 0.1);
+  return carve(distance, hole);
+};
+
+export const createCoreMesh = (cell: number) =>
+  createMesh(getCoreDistance, [-0.66, -0.66, -0.66], [0.66, 0.66, 0.66], cell);
+
 export interface PieceMesh {
   positions: Float32Array;
   normals: Float32Array;
@@ -90,13 +126,39 @@ export interface PieceMesh {
   triangles: Uint32Array;
 }
 
-/** Turn a distance function into a smooth mesh, using surface nets */
-export const createPieceMesh = (piece: Vec, cell: number): PieceMesh => {
-  const distance = createDistance(piece);
-  const min = piece.map((n) => (n === 0 ? -0.55 : 0.28));
-  const size = piece.map((n, i) =>
-    Math.ceil(((n === 0 ? 0.55 : 1.54) - min[i]) / cell) + 1,
+export const createPieceMesh = (piece: Vec, cell: number) =>
+  createMesh(
+    createDistance(piece),
+    piece.map((n) => (n === 0 ? -0.55 : 0.28)),
+    piece.map((n) => (n === 0 ? 0.55 : 1.54)),
+    cell,
   );
+
+/** Blur values between neighbouring vertices, as sharp creases leave them jagged */
+const soften = (values: number[], triangles: number[], width: number, passes: number) => {
+  let current = values;
+  for (let pass = 0; pass < passes; pass++) {
+    const sums = [...current];
+    const counts = new Array<number>(values.length / width).fill(1);
+    for (let i = 0; i < triangles.length; i++) {
+      const from = triangles[i];
+      const to = triangles[i % 3 === 2 ? i - 2 : i + 1];
+      for (let k = 0; k < width; k++) sums[to * width + k] += current[from * width + k];
+      counts[to]++;
+    }
+    current = sums.map((sum, i) => sum / counts[Math.floor(i / width)]);
+  }
+  return current;
+};
+
+/** Turn a distance function into a smooth mesh, using surface nets */
+export const createMesh = (
+  distance: (p: Vec) => number,
+  min: number[],
+  max: number[],
+  cell: number,
+): PieceMesh => {
+  const size = max.map((n, i) => Math.ceil((n - min[i]) / cell) + 1);
   const [sx, sy, sz] = size;
   const index = (x: number, y: number, z: number) => (x * sy + y) * sz + z;
   const field = new Float32Array(sx * sy * sz);
@@ -195,7 +257,7 @@ export const createPieceMesh = (piece: Vec, cell: number): PieceMesh => {
   return {
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
-    surface: new Float32Array(surface),
+    surface: new Float32Array(soften(surface, triangles, 2, 3)),
     triangles: new Uint32Array(triangles),
   };
 };

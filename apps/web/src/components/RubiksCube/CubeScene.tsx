@@ -4,7 +4,6 @@ import { use, useEffect, useMemo, useRef } from "react";
 import {
   type BufferGeometry,
   Color,
-  CylinderGeometry,
   Euler,
   type Group,
   InstancedBufferAttribute,
@@ -18,12 +17,20 @@ import {
 import { applyMove, CUBIES, getStickerIndex, SOLVED, STICKERS, type Vec } from "./cube";
 import { CubeController } from "./CubeController";
 import { createTileGeometry } from "./geometry";
+import {
+  createMagnetGeometry,
+  createScrewGeometry,
+  createSpringGeometry,
+  SIDE_MATRICES,
+} from "./hardware";
 import { createMaterials, surfacePixels } from "./materials";
 import { MAGNET } from "./piece-mesh";
-import { MAGNETS, type Part, PIECE_PARTS, pieceGeometries } from "./pieces";
+import type { PiecePose } from "./piece-pose";
+import { cubeGeometries, MAGNETS, type Part, PIECE_PARTS } from "./pieces";
 import { shareCube } from "./share-cube";
 import { createWorlds, WINDOWS_PER_WORLD } from "./worlds";
 import { WINDOW_HEIGHT } from "./worlds/shader";
+import { WorldsPass } from "./WorldsPass";
 
 /** Measured colours of real plastic are duller than you'd think */
 const COLORS: Record<string, Color> = {
@@ -60,14 +67,8 @@ const STUDIO: { position: Vec; scale: [number, number]; intensity: number }[] = 
   { position: [-2, -6, 6], scale: [1, 5], intensity: 4 },
 ];
 
-/** How much of the canvas shows once the whole cube does */
-const CUBE_IN_VIEW = 0.8;
 const MAX_FRAME_SECONDS = 1 / 30;
 const WORLDS_DELAY_MS = 300;
-/** Drawn with fewer pixels while the worlds take longer than this, as they're a lot of work */
-const SLOW_FRAME_SECONDS = 1 / 45;
-const SECONDS_TO_JUDGE = 0.5;
-const WORLDS_PIXEL_RATIO = { min: 0.75, max: 2 };
 
 const wobble = (i: number, salt: number) => {
   const n = Math.sin((i + 1) * 12.9898 + salt * 78.233) * 43758.5453;
@@ -167,12 +168,6 @@ const getApart = (position: Vec, spread: number) => {
   );
 };
 
-const AXLES: Vec[] = [
-  [0, 0, 0],
-  [Math.PI / 2, 0, 0],
-  [0, 0, Math.PI / 2],
-];
-
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const canAnimate = () => !reducedMotion.matches;
 
@@ -198,7 +193,7 @@ const HOLD_MOVE_PX = 8;
  * There's no room beside it on a phone, so two fingers turn the whole cube, or just
  * one while there are worlds to look at. Layers can still be turned then, after a hold.
  */
-const usePointer = (controller: CubeController) => {
+const usePointer = (controller: CubeController, pose: PiecePose) => {
   const canvas = useThree((state) => state.gl.domElement);
 
   useEffect(() => {
@@ -219,7 +214,7 @@ const usePointer = (controller: CubeController) => {
       const timer = setTimeout(() => {
         hold = null;
         controller.cancelDrag();
-        controller.pointerDown(start, performance.now());
+        controller.pointerDown(start, performance.now(), pose.isWhole);
         navigator.vibrate?.(10);
       }, HOLD_MS);
       hold = { start, timer };
@@ -253,7 +248,7 @@ const usePointer = (controller: CubeController) => {
       stopHold();
       if (isSecond) controller.cancelDrag();
       const isLooking = isSecond || (isTouch && controller.isOpen);
-      controller.pointerDown(getMiddle(), e.timeStamp, !isLooking);
+      controller.pointerDown(getMiddle(), e.timeStamp, !isLooking && pose.isWhole);
       if (isLooking && !isSecond && controller.isOver(pointer)) startHold(pointer);
       setCursor(e);
     };
@@ -301,10 +296,17 @@ const usePointer = (controller: CubeController) => {
       canvas.removeEventListener("pointerleave", handleLeave);
       canvas.removeEventListener("touchstart", handleTouchStart);
     };
-  }, [canvas, controller]);
+  }, [canvas, controller, pose]);
 };
 
-export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
+interface CubeSceneProps {
+  pose: PiecePose;
+  /** Off the page while something else has our attention */
+  isAway: boolean;
+  onSolve: () => void;
+}
+
+export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
   const group = useRef<Group>(null);
   const meshes = useRef<(InstancedMesh | null)[]>([]);
   const drawnState = useRef("");
@@ -314,20 +316,17 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
   const placedState = useRef("");
   const areWorldsReady = useRef(false);
   const wasOpen = useRef(false);
-  const pace = useRef({ frames: 0, seconds: 0 });
-  const isRunning = useRef(false);
+  const core = useRef<Group>(null);
 
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const canvas = useThree((state) => state.gl.domElement);
   const invalidate = useThree((state) => state.invalidate);
-  const setDpr = useThree((state) => state.setDpr);
-  const fullDpr = useThree((state) => state.viewport.initialDpr);
 
   const surface = use(surfacePixels);
-  const { tile, plastic, magnet } = useMemo(() => createMaterials(surface), [surface]);
-  const pieces = use(pieceGeometries);
+  const { tile, plastic, core: corePlastic, steel, exposure } = useMemo(() => createMaterials(surface), [surface]);
+  const { pieces, core: coreGeometry } = use(cubeGeometries);
   const geometries = useMemo(() => {
     const tileGeometry = createTileGeometry();
     addWear(tileGeometry, TILES.length, 4);
@@ -341,10 +340,11 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
     }
     return [
       ...pieces,
-      new CylinderGeometry(MAGNET.radius, MAGNET.radius, 0.05, 24),
+      createMagnetGeometry(MAGNET.radius),
       tileGeometry,
     ];
   }, [pieces]);
+  const hardware = useMemo(() => [createScrewGeometry(), createSpringGeometry()], []);
   const controller = useMemo(
     () =>
       new CubeController(SOLVED, camera, () =>
@@ -353,7 +353,7 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
     [camera, canvas],
   );
 
-  usePointer(controller);
+  usePointer(controller, pose);
 
   const worlds = useMemo(createWorlds, []);
   useEffect(() => {
@@ -384,10 +384,6 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
     controller.onChange = () => invalidate();
     if (import.meta.env.DEV) window.__cube__ = controller;
 
-    const isAnimated = canAnimate();
-    if (isAnimated) controller.takeApart();
-
-    let isVisible = false;
     const share = () => {
       if (!PRACTICE_STATE) return shareCube(controller);
       controller.setState(PRACTICE_STATE);
@@ -395,53 +391,15 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
     };
     const unshare = share();
 
-    const observer = new IntersectionObserver(
-      ([{ isIntersecting, intersectionRatio }]) => {
-        if (!isVisible && intersectionRatio >= CUBE_IN_VIEW) {
-          isVisible = true;
-          controller.setVisible(true, isAnimated);
-          if (isAnimated) controller.spin(5, 0);
-        } else if (isVisible && !isIntersecting) {
-          isVisible = false;
-          controller.setVisible(false, isAnimated);
-          if (isAnimated) controller.takeApart();
-        }
-      },
-      { threshold: [0, CUBE_IN_VIEW] },
-    );
-    observer.observe(canvas);
     return () => {
-      observer.disconnect();
       unshare();
       controller.onChange = null;
     };
-  }, [canvas, controller, invalidate]);
+  }, [controller, invalidate]);
 
-  /** Returns to full detail once the worlds close */
-  const adjustDetail = (delta: number, isShown: boolean, dpr: number) => {
-    if (!isShown) {
-      pace.current = { frames: 0, seconds: 0 };
-      if (dpr !== fullDpr) setDpr(fullDpr);
-      return;
-    }
-    const { min, max } = WORLDS_PIXEL_RATIO;
-    if (dpr > max) {
-      setDpr(max);
-      return;
-    }
-    // Nothing needed drawing since the last frame, so the gap wasn't from slowness
-    if (!isRunning.current) return;
-    pace.current.frames++;
-    pace.current.seconds += delta;
-    const { frames, seconds } = pace.current;
-    // One long pause says nothing about how fast it draws
-    if (frames < 4 || seconds < SECONDS_TO_JUDGE) return;
-    pace.current = { frames: 0, seconds: 0 };
-    const pixels = SLOW_FRAME_SECONDS / (seconds / frames);
-    if (pixels < 1 && dpr > min) {
-      setDpr(Math.max(dpr * Math.min(Math.sqrt(pixels), 0.9), min));
-    }
-  };
+  useEffect(() => {
+    controller.setVisible(!isAway, canAnimate());
+  }, [controller, isAway]);
 
   /** Give each window the world of its sticker's colour, and its part of the view */
   const assignWindows = () => {
@@ -477,33 +435,40 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
     }
   };
 
-  useFrame(({ viewport }, delta) => {
+  useFrame((_, delta) => {
     if (!group.current) return;
     const seconds = Math.min(delta, MAX_FRAME_SECONDS);
     const isMoving = controller.step(seconds);
 
     // Lets the last turn click home before opening
     const isOpen =
-      controller.isOpen && areWorldsReady.current && (wasOpen.current || !controller.turning);
+      controller.isOpen && pose.canOpenWorlds && areWorldsReady.current && (wasOpen.current || !controller.turning);
     wasOpen.current = isOpen;
     const isAnimated = canAnimate();
     const { isShown, isCovered } = worlds.step(seconds, isOpen, isAnimated);
-    adjustDetail(delta, isShown, viewport.dpr);
 
     group.current.quaternion
       .setFromAxisAngle(AXES[controller.leanAxis], controller.lean)
       .premultiply(controller.orientation);
 
-    group.current.visible = controller.hasState;
-    group.current.position.y = controller.lift;
-    group.current.scale.setScalar(controller.scale);
+    pose.canAnimate = isAnimated;
+    const isPosing =
+      controller.hasState &&
+      pose.step(controller, group.current.quaternion, controller.lift, isShown, seconds);
+    group.current.visible = controller.hasState && !pose.isGone;
+    group.current.position.copy(pose.kick);
+    group.current.position.y += controller.lift;
+    core.current?.position.copy(pose.core);
+    exposure.value = pose.exposure;
 
     const placements = controller.pieces.map(({ position, axes }, i) => {
       const [x, y, z] = axes.map((axis) => new Vector3(...axis));
       const own = new Matrix4().makeBasis(x, y, z);
       const moved = new Matrix4();
-      const spread = controller.getSpread(position);
+      const spread = controller.getSpread();
       if (spread > 0) moved.premultiply(getApart(position, spread));
+      const placed = pose.getMatrix(i);
+      if (placed) moved.premultiply(placed);
       const turn = controller.getTurn(position);
       if (turn) {
         moved.premultiply(new Matrix4().makeRotationAxis(AXES[turn.axis], turn.angle));
@@ -513,7 +478,7 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
       // Straight while covered, so none of them poke through the windows
       const matrix = window.clone();
       if (!isCovered) matrix.multiply(LOOSENESS[i]);
-      return { own, window, matrix, openness: controller.getOpenness(position) };
+      return { own, window, matrix, openness: controller.getOpenness(position, Math.max(spread, pose.getApart(i))) };
     });
 
     const matrix = new Matrix4();
@@ -554,7 +519,7 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
 
     // The windows cover everything, so anything still showing would stick out from behind them
     for (const [i, mesh] of meshes.current.entries()) {
-      if (mesh) mesh.visible = !isCovered || (i !== TILE_MESH && controller.turning !== null);
+      if (mesh) mesh.visible = !isCovered || (i !== TILE_MESH && (controller.turning !== null || !pose.isWhole));
     }
     if (windows.current) windows.current.visible = isShown;
     if (isShown) {
@@ -565,8 +530,7 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
     if (isOpen && placedState.current !== controller.state) assignWindows();
     if (isShown) moveWindows(placements.map(({ window }) => window));
 
-    isRunning.current = isMoving || (isShown && isAnimated);
-    if (isRunning.current) invalidate();
+    if (isMoving || isPosing || (isShown && isAnimated)) invalidate();
   });
 
   return (
@@ -610,7 +574,7 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
             ref={(mesh) => {
               meshes.current[i] = mesh;
             }}
-            args={[geometries[i], [plastic, plastic, plastic, magnet, tile][i], parts.length]}
+            args={[geometries[i], [plastic, plastic, plastic, steel, tile][i], parts.length]}
             castShadow
             receiveShadow
             frustumCulled={false}
@@ -628,17 +592,28 @@ export const CubeScene = ({ onSolve }: { onSolve: () => void }) => {
             ({ color, embers }) => embers && <primitive key={color} object={embers.points} />,
           )}
         </group>
-        {AXLES.map((rotation) => (
-          <mesh key={rotation.join()} rotation={rotation} material={magnet}>
-            <cylinderGeometry args={[0.1, 0.1, 2.5, 24]} />
-          </mesh>
-        ))}
-        <mesh castShadow receiveShadow>
-          <sphereGeometry args={[0.6, 32, 32]} />
-          <meshStandardMaterial color="#1a1b1f" roughness={0.5} />
-        </mesh>
+        <group ref={core}>
+          <instancedMesh
+            args={[coreGeometry, corePlastic, 1]}
+            castShadow
+            receiveShadow
+            frustumCulled={false}
+          />
+          {hardware.map((geometry) => (
+            <instancedMesh
+              key={geometry.uuid}
+              ref={(mesh) => {
+                for (const [i, matrix] of SIDE_MATRICES.entries()) mesh?.setMatrixAt(i, matrix);
+              }}
+              args={[geometry, steel, SIDE_MATRICES.length]}
+              castShadow
+              receiveShadow
+              frustumCulled={false}
+            />
+          ))}
+        </group>
       </group>
-
+      <WorldsPass windows={windows} />
     </>
   );
 };

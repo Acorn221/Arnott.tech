@@ -43,7 +43,7 @@ import SvelteIcon from "devicon/icons/svelte/svelte-original.svg";
 import SwiftIcon from "devicon/icons/swift/swift-original.svg";
 import VueIcon from "devicon/icons/vuejs/vuejs-original.svg";
 
-import DynamoDbIcon from "@/pages/Home/Carousel/Slides/util/Icons/assets/dynamoDB.svg";
+import DynamoDbIcon from "./dynamoDB.svg";
 
 // Custom icons from public folder
 const BrainfuckIcon = "/brainfuck-icon.svg";

@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { AiFillHeart } from "react-icons/ai";
 import {
   NavigationType,
   Outlet,
@@ -7,11 +6,8 @@ import {
   useNavigationType,
 } from "react-router";
 
-import { Text } from "@/misc/Text";
-
+import { Cube } from "./Cube";
 import { Header } from "./Header";
-
-const txt = Text.layout.footer;
 
 export const StandardLayout = () => {
   const { pathname } = useLocation();
@@ -22,17 +18,15 @@ export const StandardLayout = () => {
   }, [pathname, navigationType]);
 
   return (
-    <div className="flex flex-col min-h-screen justify-between">
-      <Header />
-      <main className="flex-1">
-        <Outlet />
-      </main>
-      <footer className="sticky top-[100vh]">
-        <div className="text-center p-3 bg-gradient-to-r bg-zinc-800/75 outline-4 outline outline-neutral-300  text-white font-semibold z-10">
-          {txt.content}
-          <AiFillHeart className="fill-red-600 inline align-middle ml-2" />
-        </div>
-      </footer>
-    </div>
+    <>
+      <Cube />
+      {/* Lets you grab the cube through the gaps between the words */}
+      <div className="pointer-events-none relative z-10 px-5 pb-16 pt-5 md:px-[clamp(20px,4vw,60px)] md:pt-[clamp(20px,3.2vw,44px)]">
+        <Header />
+        <main className="mt-8 md:mt-[clamp(36px,13vh,130px)] [&>*:not(.pointer-events-none)]:pointer-events-auto">
+          <Outlet />
+        </main>
+      </div>
+    </>
   );
 };

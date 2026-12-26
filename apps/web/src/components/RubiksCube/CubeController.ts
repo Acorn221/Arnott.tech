@@ -66,16 +66,6 @@ type Drag =
       samples: { time: number; angle: number }[];
     };
 
-/** Centers go on first, then edges, then corners, each pulled in by magnets */
-const ASSEMBLY = {
-  hold: 0.5,
-  stagger: 0.42,
-  jitter: 0.3,
-  seconds: 0.75,
-  shrink: 0.6,
-};
-const ASSEMBLY_END =
-  ASSEMBLY.hold + ASSEMBLY.stagger * 2 + ASSEMBLY.jitter + ASSEMBLY.seconds;
 const SOLVED_SPREAD = 0.6;
 
 const easeInOut = (x: number) => {
@@ -100,7 +90,7 @@ const SOLVED_END =
 export const CELEBRATE_EVERY_MS = 5 * 60 * 1000;
 
 /** When the worlds inside start to open, while the pieces are still on their way back */
-const OPEN_TIME = { solved: SOLVED_END * 0.5, assembly: ASSEMBLY_END * 0.45 };
+const OPEN_TIME = SOLVED_END * 0.5;
 
 /** Fewer than any real solve, but enough to rule out undoing a turn or stealing the last one */
 export const MIN_SOLVE_TURNS = 15;
@@ -125,8 +115,6 @@ export class CubeController {
 
   /** Height of the whole cube above its resting place */
   lift = 0;
-  /** Shrinks to stay in view while the pieces are apart */
-  scale = 1;
   /** In the order of CUBIES */
   readonly pieces = CUBIES.map(
     (position): Piece => ({
@@ -155,7 +143,6 @@ export class CubeController {
   private lastCelebrated = -Infinity;
   /** Turns we've made since it was last solved */
   private ourTurns = 0;
-  private assemblyTime: number | null = null;
   private drag: Drag | null = null;
   private queue: Move[] = [];
   private orbitVelocity = new Vector2();
@@ -170,21 +157,16 @@ export class CubeController {
       .multiply(new Quaternion().setFromAxisAngle(axisVector(1), START.yaw));
   }
 
-  /** Can't be touched while it's coming together or celebrating */
+  /** Can't be touched while it's celebrating */
   get isLocked() {
-    return (
-      this.assemblyTime !== null ||
-      !this.hasState ||
-      this.solvedTime !== null
-    );
+    return !this.hasState || this.solvedTime !== null;
   }
 
   /** Whether to show the worlds inside, which stay until a layer has been turned */
   get isOpen() {
     return (
       this.hasState &&
-      (this.assemblyTime === null || this.assemblyTime > OPEN_TIME.assembly) &&
-      (this.solvedTime === null || this.solvedTime > OPEN_TIME.solved) &&
+      (this.solvedTime === null || this.solvedTime > OPEN_TIME) &&
       isSolved(this.state)
     );
   }
@@ -211,27 +193,15 @@ export class CubeController {
     this.onChange?.();
   }
 
-  /** Start in pieces, which come together once it's in view */
-  takeApart() {
-    if (this.drag) return;
-    this.settle();
-    this.solvedTime = null;
-    this.assemblyTime = 0;
-    this.scale = 1 / (1 + ASSEMBLY.shrink);
+  /** Go back to drifting around, once we've finished with it */
+  rest() {
+    if (this.drag || !this.isVisible) return;
+    this.isIdle = true;
     this.onChange?.();
   }
 
-  /** How far out of place a piece is, from 0 when it's home to 1 */
-  getSpread(position: Vec): number {
-    if (this.assemblyTime !== null) {
-      const order = position.filter(Boolean).length - 1;
-      const [x, y, z] = position;
-      const jitter = (((x * 7 + y * 3 + z * 5 + 15) * 11) % 13) / 13;
-      const start =
-        ASSEMBLY.hold + order * ASSEMBLY.stagger + jitter * ASSEMBLY.jitter;
-      const progress = (this.assemblyTime - start) / ASSEMBLY.seconds;
-      return 1 - MathUtils.clamp(progress, 0, 1) ** 3;
-    }
+  /** How far the pieces have jumped out of place to celebrate, from 0 to 1 */
+  getSpread(): number {
     if (this.solvedTime !== null && !this.turning) {
       const progress = MathUtils.clamp(this.solvedTime / SOLVED_END, 0, 1);
       return Math.sin(progress * Math.PI) ** 2 * SOLVED_SPREAD;
@@ -265,8 +235,7 @@ export class CubeController {
   }
 
   /** How far light gets in between this piece and its neighbours, along each axis */
-  getOpenness(position: Vec): Vec {
-    const spread = this.getSpread(position);
+  getOpenness(position: Vec, spread: number): Vec {
     const open: Vec = [spread, spread, spread].map((n) => Math.min(n * 6, 1)) as Vec;
     const { turning } = this;
     if (turning && Math.abs(position[turning.axis] - turning.layer) <= 1) {
@@ -279,11 +248,6 @@ export class CubeController {
   /** Play moves made by someone else */
   play(moves: Move[], by?: string) {
     if (moves.length === 0) return;
-    if (this.assemblyTime !== null) {
-      for (const move of moves) this.advance(move);
-      this.onChange?.();
-      return;
-    }
     const { drag } = this;
     if (drag?.type === "turn" && moves.some(({ axis }) => axis !== drag.axis)) {
       this.drag = null;
@@ -422,10 +386,7 @@ export class CubeController {
 
   /** Advance the animation, returns whether there's more to come */
   step(seconds: number): boolean {
-    const isFree =
-      this.drag?.type !== "turn" &&
-      this.solvedTime === null &&
-      this.assemblyTime === null;
+    const isFree = this.drag?.type !== "turn" && this.solvedTime === null;
     if (isFree && !this.turning && this.queue.length > 0) this.playNext();
 
     this.isFollowing = isFree && this.canFollow();
@@ -452,7 +413,6 @@ export class CubeController {
     this.stepView(seconds);
     this.stepIdle(seconds);
     this.stepSolved(seconds);
-    this.stepAssembly(seconds);
     if (this.isLocked !== this.wasLocked) {
       this.wasLocked = this.isLocked;
       this.onLockChange?.();
@@ -462,8 +422,6 @@ export class CubeController {
       (this.isVisible && this.isIdle && !this.isHovered) ||
       this.idleStrength > 0 ||
       this.solvedTime !== null ||
-      (this.isVisible && this.hasState && this.assemblyTime !== null) ||
-      (this.scale !== 1 && this.assemblyTime === null) ||
       (this.targetView !== null && !this.drag) ||
       this.turning !== null ||
       this.lean !== 0 ||
@@ -540,17 +498,6 @@ export class CubeController {
       );
     }
     this.lift = Math.sin(this.idleTime * IDLE.bobSpeed) * IDLE.bob * this.idleStrength;
-  }
-
-  private stepAssembly(seconds: number) {
-    if (this.assemblyTime !== null && this.isVisible && this.hasState) {
-      this.assemblyTime += seconds;
-      if (this.assemblyTime >= ASSEMBLY_END) this.assemblyTime = null;
-    }
-    const spread = this.getSpread([1, 1, 1]);
-    const target = 1 / (1 + ASSEMBLY.shrink * spread);
-    this.scale = MathUtils.damp(this.scale, target, 9, seconds);
-    if (spread === 0 && Math.abs(this.scale - 1) < 0.0005) this.scale = 1;
   }
 
   private stepSolved(seconds: number) {

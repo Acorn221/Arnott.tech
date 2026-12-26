@@ -1,8 +1,8 @@
-import LighterFuelLogo from "@/pages/Home/Projects/assets/LighterFuel512.webp";
+import LighterFuelLogo from "./logo.webp";
 
 export const LighterfuelUninstall = () => {
   return (
-    <div className="min-h-screen w-screen bg-slate-900 flex justify-center align-middle">
+    <div className="min-h-screen w-screen bg-slate-900 font-mono text-base flex justify-center align-middle">
       <div className="m-auto flex flex-col p-4 gap-4 bg-neutral-300">
         <div className="flex justify-center align-middle">
           <h1 className="text-4xl m-auto flex-1 text-center text-black">

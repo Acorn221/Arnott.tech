@@ -53,9 +53,9 @@ export const StimulationSpinner = () => {
     return null; // Or a loading spinner
   }
 
-  // Redirect to home if not unlocked
+  // Redirect to the normal spinner if not unlocked
   if (!isUnlocked) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/spinner" replace />;
   }
 
   // Show stop procrastinating overlay when final prize is purchased
@@ -64,7 +64,7 @@ export const StimulationSpinner = () => {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white lg:h-screen lg:overflow-hidden lg:relative">
+    <div className="min-h-screen bg-black font-mono text-base text-white lg:h-screen lg:overflow-hidden lg:relative">
       {/* Mobile: scrollable layout */}
       <div className="lg:hidden flex flex-col items-center py-8 gap-8 px-4">
         {theoModeUnlocked && <TheoVideo level={theoLevel} />}
@@ -73,7 +73,6 @@ export const StimulationSpinner = () => {
         </div>
         <FidgetSpinner
           disableSync
-          hideStatusBar
           enableAutoSpin
           enableHighSpeedRenderer
           className="w-full max-w-[500px] h-[300px]"
@@ -114,7 +113,6 @@ export const StimulationSpinner = () => {
           </div>
           <FidgetSpinner
             disableSync
-            hideStatusBar
             enableAutoSpin
             enableHighSpeedRenderer
             className="w-[700px] h-[400px]"

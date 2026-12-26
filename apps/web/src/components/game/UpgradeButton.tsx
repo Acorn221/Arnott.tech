@@ -98,18 +98,14 @@ export const UpgradeButton = ({
         onClick={handlePurchase}
         disabled={!canAfford}
         title={upgrade.description}
-        className={`flex items-center gap-2 h-12 px-3 min-w-0 rounded-full text-left border transition-colors duration-300 ${
-          canAfford
-            ? "bg-zinc-700/75 hover:bg-zinc-600/75 border-zinc-500/50"
-            : "bg-zinc-800/50 border-transparent text-zinc-400 cursor-not-allowed"
+        className={`flex min-h-12 min-w-0 items-center gap-3 text-left transition-colors duration-300 ${
+          canAfford ? "text-ink" : "cursor-not-allowed text-quiet"
         }`}
       >
         <Icon className="w-5 h-5 shrink-0" />
-        <span className="min-w-0 leading-tight">
-          <span className="block truncate text-sm">{upgrade.name}</span>
-          <span className="block truncate text-xs text-zinc-400">
-            {isContinueOnDesktop ? "Share link" : `${formatCost(cost)} spins`}
-          </span>
+        <span className={canAfford ? "link" : ""}>{upgrade.name}</span>
+        <span className="text-quiet">
+          {isContinueOnDesktop ? "Share link" : `${formatCost(cost)} spins`}
         </span>
       </button>
     );

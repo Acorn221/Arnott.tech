@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { FaPlay } from "react-icons/fa";
+
+import { useTitle } from "@/hooks/useTitle";
 
 import defCon34 from "./def-con-34.webp";
 
@@ -41,7 +43,7 @@ const Video = ({ videoId, title, cover }: (typeof talks)[0]) => {
     >
       <img src={cover} alt="" className="h-full w-full object-cover" />
       <span className="absolute inset-0 flex items-center justify-center bg-black/20 transition-colors group-hover:bg-black/0">
-        <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white text-black shadow-lg transition-transform group-hover:scale-110 motion-reduce:transform-none">
+        <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white text-black transition-transform group-hover:scale-110 motion-reduce:transform-none">
           <FaPlay className="ml-1 h-8 w-8" />
         </span>
       </span>
@@ -50,41 +52,23 @@ const Video = ({ videoId, title, cover }: (typeof talks)[0]) => {
 };
 
 export const Talks = () => {
-  useEffect(() => {
-    document.title = "Talks | James Arnott";
-    return () => {
-      document.title = "James Arnott";
-    };
-  }, []);
+  useTitle("Talks");
 
   return (
-    <div className="mx-auto flex max-w-[1280px] flex-col gap-6 p-4 text-white">
-      <h1 className="pt-6 text-3xl font-bold md:text-5xl">Talks</h1>
+    <div className="flex max-w-[760px] flex-col gap-16">
       {talks.map((talk) => (
-        <article
-          key={talk.videoId}
-          className="overflow-hidden rounded-2xl bg-zinc-900 text-left ring-1 ring-white/10"
-        >
+        <article key={talk.videoId} className="flex flex-col gap-[1.1em]">
           <Video {...talk} />
-          <div className="flex flex-col gap-3 p-5 md:p-10">
-            <p className="text-zinc-400">
-              {talk.event} · {talk.date}
+          <div>
+            <h1>{talk.title}</h1>
+            <p className="text-quiet">
+              {talk.event}, {talk.date}
             </p>
-            <h2 className="text-2xl font-bold leading-snug md:text-4xl">
-              {talk.title}
-            </h2>
-            <p className="max-w-4xl text-zinc-300 md:text-lg">
-              {talk.description}
-            </p>
-            <a
-              href={talk.writeUp}
-              target="_blank"
-              rel="noopener"
-              className="self-start underline underline-offset-4 hover:text-zinc-300"
-            >
-              Read the write-up
-            </a>
           </div>
+          <p>{talk.description}</p>
+          <a href={talk.writeUp} target="_blank" rel="noopener" className="link self-start">
+            Read the write-up
+          </a>
         </article>
       ))}
     </div>

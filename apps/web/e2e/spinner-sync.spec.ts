@@ -11,7 +11,7 @@ import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 
 test.describe("Spinner Sync", () => {
   test("shows synced indicator when connected", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/spinner");
 
     // Wait for the sync to connect - look for the green "Synced" indicator
     const syncedIndicator = page.locator("text=Synced");
@@ -19,7 +19,7 @@ test.describe("Spinner Sync", () => {
   });
 
   test("shows spin count", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/spinner");
 
     // Verify the spin counter is displayed
     const spinCounter = page.locator("text=Spins:");
@@ -45,7 +45,7 @@ test.describe("Multi-Tab Sync", () => {
 
   test("two tabs both show synced status", async () => {
     // Open spinner page in both tabs
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
 
     // Both should show synced indicator
     await expect(page1.locator("text=Synced")).toBeVisible({ timeout: 10000 });
@@ -70,12 +70,12 @@ test.describe("Multi-Tab Sync", () => {
     });
 
     // Navigate to the page
-    await page1.goto("/");
+    await page1.goto("/spinner");
     await expect(page1.locator("text=Synced")).toBeVisible({ timeout: 10000 });
 
     // Small delay then open second tab
     await page1.waitForTimeout(500);
-    await page2.goto("/");
+    await page2.goto("/spinner");
     await expect(page2.locator("text=Synced")).toBeVisible({ timeout: 10000 });
 
     // Wait for peer discovery
@@ -95,7 +95,7 @@ test.describe("Multi-Tab Sync", () => {
 
   test("spinner interaction in one tab affects the other", async () => {
     // Navigate both tabs
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
 
     // Wait for sync
     await expect(page1.locator("text=Synced")).toBeVisible({ timeout: 10000 });
@@ -148,7 +148,7 @@ test.describe("Leader Election", () => {
       }
     });
 
-    await page.goto("/");
+    await page.goto("/spinner");
     await expect(page.locator("text=Synced")).toBeVisible({ timeout: 10000 });
 
     // Wait for leader election
@@ -177,14 +177,14 @@ test.describe("Leader Election", () => {
     });
 
     // Open first tab
-    await page1.goto("/");
+    await page1.goto("/spinner");
     await expect(page1.locator("text=Synced")).toBeVisible({ timeout: 10000 });
 
     // Wait for page1 to establish leadership
     await page1.waitForTimeout(300);
 
     // Open second tab
-    await page2.goto("/");
+    await page2.goto("/spinner");
     await expect(page2.locator("text=Synced")).toBeVisible({ timeout: 10000 });
 
     // Wait for follower status
@@ -208,14 +208,14 @@ test.describe("Leader Election", () => {
 
 test.describe("Reconnection", () => {
   test("tab reconnects after navigation away and back", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/spinner");
     await expect(page.locator("text=Synced")).toBeVisible({ timeout: 10000 });
 
     // Navigate away
     await page.goto("about:blank");
 
     // Navigate back
-    await page.goto("/");
+    await page.goto("/spinner");
 
     // Should reconnect
     await expect(page.locator("text=Synced")).toBeVisible({ timeout: 10000 });

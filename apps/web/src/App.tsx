@@ -6,6 +6,8 @@ import { RickRoll } from "@/misc/RickRoll";
 import { Home } from "@/pages/Home";
 import { NotFound } from "@/pages/NotFound";
 import { Talks } from "@/pages/Talks";
+import { Work } from "@/pages/Work";
+import { ProjectPage } from "@/pages/Work/ProjectPage";
 import { useAppDispatch } from "@/store/hooks";
 import { addSpins } from "@/store/slices/gameSlice";
 
@@ -14,6 +16,10 @@ import { LighterfuelUninstall } from "./pages/Projects/LighterFuel/uninstall";
 // Lazy load heavy pages
 const StimulationSpinner = lazy(() =>
   import("@/pages/StimulationSpinner").then((m) => ({ default: m.StimulationSpinner })),
+);
+
+const Spinner = lazy(() =>
+  import("@/pages/Spinner").then((m) => ({ default: m.Spinner })),
 );
 
 const Dev = lazy(() => import("@/pages/Dev").then((m) => ({ default: m.Dev })));
@@ -81,7 +87,17 @@ export const App = () => (
             </Suspense>
           }
         />
+        <Route path="/work" element={<Work />} />
+        <Route path="/work/:slug" element={<ProjectPage />} />
         <Route path="/talks" element={<Talks />} />
+        <Route
+          path="/spinner"
+          element={
+            <Suspense fallback={null}>
+              <Spinner />
+            </Suspense>
+          }
+        />
         <Route
           path="/blog/:slug"
           element={

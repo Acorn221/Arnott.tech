@@ -38,7 +38,7 @@ async function waitForDisconnected(page: Page, timeout = 10000) {
 
 test.describe("Offline/Online Recovery", () => {
   test("reconnects when going online after offline", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/spinner");
     await waitForConnected(page);
     expect((await getSyncState(page))?.isConnected).toBe(true);
 
@@ -59,7 +59,7 @@ test.describe("Offline/Online Recovery", () => {
   });
 
   test("handles rapid offline/online toggles", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/spinner");
     await waitForConnected(page);
 
     // Rapidly toggle offline/online
@@ -85,7 +85,7 @@ test.describe("Multi-Tab Network Recovery", () => {
 
     try {
       // Connect both tabs
-      await Promise.all([page1.goto("/"), page2.goto("/")]);
+      await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
       await waitForConnected(page1);
       await waitForConnected(page2);
 
@@ -139,7 +139,7 @@ test.describe("Cross-Browser Network Recovery", () => {
 
   test("browser1 offline doesn't break browser2", async () => {
     // Connect both browsers
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
     await waitForConnected(page1);
     await waitForConnected(page2);
 
@@ -166,7 +166,7 @@ test.describe("Cross-Browser Network Recovery", () => {
 
   test("peer re-discovery after network recovery", async () => {
     // Connect both browsers
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
     await waitForConnected(page1);
     await waitForConnected(page2);
 
@@ -211,7 +211,7 @@ test.describe("Cross-Browser Network Recovery", () => {
 
 test.describe("Connection Stability", () => {
   test("maintains connection during page interactions", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/spinner");
     await waitForConnected(page);
 
     // Interact with the spinner
@@ -244,7 +244,7 @@ test.describe("Connection Stability", () => {
   test("handles multiple rapid page navigations", async ({ page }) => {
     // Navigate to page multiple times rapidly
     for (let i = 0; i < 3; i++) {
-      await page.goto("/");
+      await page.goto("/spinner");
       await page.waitForTimeout(500);
     }
 
@@ -257,7 +257,7 @@ test.describe("Connection Stability", () => {
 
 test.describe("Long-running Connection", () => {
   test("connection remains stable over time", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/spinner");
     await waitForConnected(page);
 
     // Verify connection at multiple points over 5 seconds

@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Vector2, Vector3 } from "three";
+import { Matrix4, PerspectiveCamera, Quaternion, Vector2, Vector3 } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -14,7 +14,8 @@ import {
 import { CubeLog, type Turn } from "../cube-log";
 import { CELEBRATE_EVERY_MS, CubeController, MIN_SOLVE_TURNS } from "../CubeController";
 import { decode, encode, type View } from "../messages";
-import { createDistance, createPieceMesh, PIECES } from "../piece-mesh";
+import { createCoreMesh, createDistance, createPieceMesh, getCoreDistance, PIECES } from "../piece-mesh";
+import { type Mode, PiecePose } from "../piece-pose";
 import { getHome } from "../worlds";
 
 const run = (state: string, moves: Move[]) => moves.reduce(applyMove, state);
@@ -272,33 +273,12 @@ describe("CubeController", () => {
     expect(cube.state).toBe(run(SOLVED, [R]));
   });
 
-  it("waits in pieces for the shared state, and can't be grabbed until it's whole", () => {
-    const { cube, moves, drag, settle } = setup();
-    const target = scramble();
+  it("can't be touched until it has the shared state", () => {
     const fresh = new CubeController(SOLVED, new PerspectiveCamera(), () => new DOMRect());
-    fresh.takeApart();
-    fresh.setVisible(true, false);
-    for (let i = 0; i < 300; i++) fresh.step(1 / 60);
-    expect(fresh.getSpread([1, 1, 1])).toBe(1);
-
-    cube.takeApart();
-    cube.setState(target);
-    cube.setVisible(true, false);
-    cube.play([R]);
-    expect(cube.state).toBe(run(target, [R]));
-    for (let i = 0; i < 120; i++) {
-      cube.step(1 / 60);
-      if (i % 20 > 0) continue;
-      expect(cube.isLocked).toBe(true);
-      const before = cube.orientation.clone();
-      drag([200, 110], [330, 110], 60);
-      drag([15, 15], [215, 15], 60);
-      expect(cube.orientation.angleTo(before)).toBe(0);
-    }
-    settle();
-    expect(moves).toEqual([]);
-    expect(cube.isLocked).toBe(false);
-    expect(cube.state).toBe(run(target, [R]));
+    expect(fresh.isLocked).toBe(true);
+    expect(fresh.isOpen).toBe(false);
+    fresh.setState(scramble());
+    expect(fresh.isLocked).toBe(false);
   });
 
   it("celebrates being solved, then rests exactly in place", () => {
@@ -318,33 +298,6 @@ describe("CubeController", () => {
       if (!fresh.turning) furthest = Math.max(furthest, fresh.getTurn([0, 1, 0])?.angle ?? 0);
     }
     expect(furthest).toBeGreaterThan(Math.PI);
-  });
-
-  it("comes together once in view, and can't be turned until it has", () => {
-    const { cube, moves, drag, settle } = setup();
-    cube.takeApart();
-    settle();
-    expect(cube.getSpread([1, 1, 1])).toBe(1);
-
-    cube.setVisible(true, false);
-    cube.step(1 / 60);
-    drag([200, 110], [330, 110], 600, 200);
-    expect(moves).toEqual([]);
-    settle();
-    expect(CUBIES.every((piece) => cube.getSpread(piece) === 0)).toBe(true);
-    expect(cube.scale).toBe(1);
-
-    cube.orientation.identity();
-    drag([200, 110], [330, 110], 600, 200);
-    expect(moves).toHaveLength(1);
-
-    const { state } = cube;
-    cube.setVisible(false, false);
-    cube.takeApart();
-    expect(cube.getSpread([1, 1, 1])).toBe(1);
-    cube.setVisible(true, false);
-    settle();
-    expect(cube.state).toBe(state);
   });
 
   it("turns to look the way someone else does, the short way round", () => {
@@ -560,8 +513,8 @@ describe("pieces", () => {
   });
 
   it("have a closed surface", () => {
-    for (const piece of PIECES) {
-      const { triangles, normals } = createPieceMesh(piece, 0.03);
+    const shapes = [...PIECES.map((piece) => createPieceMesh(piece, 0.03)), createCoreMesh(0.03)];
+    for (const { triangles, normals } of shapes) {
       const edges = new Map<string, number>();
       for (let i = 0; i < triangles.length; i += 3) {
         for (let j = 0; j < 3; j++) {
@@ -573,5 +526,99 @@ describe("pieces", () => {
       expect([...edges.values()].every((n) => n === 0)).toBe(true);
       expect(normals.every(Number.isFinite)).toBe(true);
     }
+  });
+
+  it("never touch the core", () => {
+    const center = createDistance([1, 0, 0]);
+    let hits = 0;
+    for (let i = 0; i < 20000; i++) {
+      const at = (n: number) => ((i * n) % 1) * 1.4 - 0.7;
+      const point: Vec = [at(0.754877), at(0.56984), at(0.438579)];
+      if (getCoreDistance(point) < 0 && center(point) < 0) hits++;
+    }
+    expect(hits).toBe(0);
+  });
+});
+
+describe("PiecePose", () => {
+  const setup = (mode: Mode) => {
+    const cube = new CubeController(SOLVED, new PerspectiveCamera(), () => new DOMRect());
+    cube.setState(SOLVED);
+    const pose = new PiecePose();
+    pose.mode = mode;
+    pose.page = { width: 1440, height: 900 };
+    let isMoving = true;
+    const run = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        isMoving = pose.step(cube, cube.orientation, 0, false, 1 / 60);
+      }
+      return isMoving;
+    };
+    const getPosition = (i: number) =>
+      new Vector3(...cube.pieces[i].position)
+        .applyMatrix4(pose.getMatrix(i) ?? new Matrix4())
+        .applyQuaternion(cube.orientation);
+    return { cube, pose, run, getPosition };
+  };
+
+  it("comes together when reached for, stops, then comes apart again", () => {
+    const { pose, run } = setup("home");
+    run(3);
+    expect(pose.isWhole).toBe(false);
+    expect(pose.canOpenWorlds).toBe(false);
+    pose.isNear = true;
+    expect(run(3)).toBe(false);
+    expect(pose.isWhole).toBe(true);
+    expect(pose.canOpenWorlds).toBe(true);
+    pose.isNear = false;
+    expect(run(3)).toBe(true);
+    expect(pose.isWhole).toBe(false);
+  });
+
+  it("switches between neatly exploded and drifting by itself", () => {
+    const { pose, run, cube } = setup("home");
+    const getTilt = () => {
+      const turns = cube.pieces.map((_, i) => new Quaternion().setFromRotationMatrix(pose.getMatrix(i)!));
+      return Math.max(...turns.map((turn) => turn.angleTo(new Quaternion())));
+    };
+    run(4);
+    const before = getTilt();
+    run(12);
+    const after = getTilt();
+    expect(Math.max(before, after)).toBeGreaterThan(0.3);
+    expect(Math.min(before, after)).toBeLessThan(0.001);
+  });
+
+  it("doesn't jump when a turn finishes while it's apart", () => {
+    const { cube, run, getPosition } = setup("home");
+    run(4);
+    const top = cube.pieces.findIndex(({ position }) => position.join() === "1,1,1");
+    const before = getPosition(top);
+    cube.turnNow({ axis: 1, layer: 1, turns: 1 });
+    run(1 / 60);
+    const quarter = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);
+    const expected = before
+      .applyQuaternion(cube.orientation.clone().invert())
+      .applyQuaternion(quarter)
+      .applyQuaternion(cube.orientation);
+    expect(getPosition(top).distanceTo(expected)).toBeLessThan(0.05);
+  });
+
+  it("puts one piece beside each row, and leaves the rest whole", () => {
+    const { cube, pose, run } = setup("list");
+    pose.rows = new Map([0, 1, 2].map((i) => [i, { index: i, x: 50, y: i * 80, isActive: false }]));
+    run(5);
+    expect(cube.pieces.filter((_, i) => pose.getMatrix(i))).toHaveLength(3);
+  });
+
+  it("leaves one piece on the page, or none, and then stops", () => {
+    const { cube, pose, run, getPosition } = setup("single");
+    run(5);
+    const distances = cube.pieces.map((_, i) => getPosition(i).length());
+    expect(distances.filter((n) => n < 1)).toHaveLength(1);
+    expect(distances.filter((n) => n > 10)).toHaveLength(25);
+    pose.mode = "away";
+    expect(run(5)).toBe(false);
+    expect(pose.isGone).toBe(true);
   });
 });

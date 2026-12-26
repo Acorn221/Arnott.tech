@@ -18,7 +18,7 @@ test("debug peer discovery", async () => {
   page2.on("console", (msg) => console.log("[Browser2]", msg.text()));
 
   // Connect first browser
-  await page1.goto("/");
+  await page1.goto("/spinner");
   await page1.waitForFunction(() => window.__sync_coordinator__?.isConnected);
 
   // Wait for leader election
@@ -34,7 +34,7 @@ test("debug peer discovery", async () => {
   console.log("Browser1 state after connect:", JSON.stringify(state1));
 
   // Connect second browser
-  await page2.goto("/");
+  await page2.goto("/spinner");
   await page2.waitForFunction(() => window.__sync_coordinator__?.isConnected);
   await page2.waitForTimeout(1000);
 

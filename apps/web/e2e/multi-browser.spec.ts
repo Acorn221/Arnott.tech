@@ -101,7 +101,7 @@ test.describe("Multi-Browser Sync (WebRTC)", () => {
 
   test("both browsers connect and show synced status", async () => {
     // Navigate both browsers to the app
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
 
     // Both should show synced indicator
     await expect(page1.locator("text=Synced")).toBeVisible({ timeout: 15000 });
@@ -110,12 +110,12 @@ test.describe("Multi-Browser Sync (WebRTC)", () => {
 
   test("browsers discover each other via signaling server", async () => {
     // Navigate first browser
-    await page1.goto("/");
+    await page1.goto("/spinner");
     const state1Initial = await waitForConnected(page1);
     expect(state1Initial?.isConnected).toBe(true);
 
     // Navigate second browser
-    await page2.goto("/");
+    await page2.goto("/spinner");
     const state2Initial = await waitForConnected(page2);
     expect(state2Initial?.isConnected).toBe(true);
 
@@ -142,7 +142,7 @@ test.describe("Multi-Browser Sync (WebRTC)", () => {
 
   test("message from browser1 reaches browser2 via WebRTC/WS", async () => {
     // Set up both browsers
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
 
     await waitForConnected(page1);
     await waitForConnected(page2);
@@ -180,7 +180,7 @@ test.describe("Multi-Browser Sync (WebRTC)", () => {
 
   test("bidirectional message exchange", async () => {
     // Set up both browsers
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
 
     await waitForConnected(page1);
     await waitForConnected(page2);
@@ -236,7 +236,7 @@ test.describe("Multi-Browser Sync (WebRTC)", () => {
 
   test("both browsers function independently as leaders", async () => {
     // Navigate both browsers
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
     await waitForConnected(page1);
     await waitForConnected(page2);
 
@@ -284,7 +284,7 @@ test.describe("Cross-Browser Recovery", () => {
 
   test("browser2 continues working after browser1 closes", async () => {
     // Set up both browsers
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
 
     await waitForConnected(page1);
     await waitForConnected(page2);
@@ -311,7 +311,7 @@ test.describe("Cross-Browser Recovery", () => {
 
   test("page refresh reconnects to other browsers", async () => {
     // Set up both browsers
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
 
     await waitForConnected(page1);
     await waitForConnected(page2);

@@ -153,11 +153,15 @@ export const InteractiveSpinner = ({
     if (!isDragging.current || !hasInitializedDrag.current || !groupRef.current)
       return;
 
+    // Called once for each part under the pointer, and only the first has moved
+    const previous = previousMousePosition.current;
+    if (e.clientX === previous.x && e.clientY === previous.y) return;
+
     const currentAngle = getMouseAngle(e);
     const previousAngle = getMouseAngle({
       ...e,
-      clientX: previousMousePosition.current.x,
-      clientY: previousMousePosition.current.y,
+      clientX: previous.x,
+      clientY: previous.y,
     });
     const angle = currentAngle - previousAngle;
     // Take the short way round when crossing from -180 to 180 degrees

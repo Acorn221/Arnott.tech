@@ -3,8 +3,14 @@ import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from "three";
 import { CUBIES, type Vec } from "./cube";
 import { MAGNET, type PieceMesh, PIECES } from "./piece-mesh";
 
-/** Shaping the pieces is slow enough to stutter, so it happens in a worker */
-export const pieceGeometries = new Promise<BufferGeometry[]>((resolve, reject) => {
+interface CubeGeometries {
+  /** In the order of PIECES */
+  pieces: BufferGeometry[];
+  core: BufferGeometry;
+}
+
+/** Shaping these is slow enough to stutter, so it happens in a worker */
+export const cubeGeometries = new Promise<CubeGeometries>((resolve, reject) => {
   const worker = new Worker(new URL("./piece-mesh.worker.ts", import.meta.url), {
     type: "module",
   });
@@ -15,16 +21,15 @@ export const pieceGeometries = new Promise<BufferGeometry[]>((resolve, reject) =
     worker.terminate();
   };
   worker.onmessage = ({ data }: MessageEvent<PieceMesh[]>) => {
-    resolve(
-      data.map(({ positions, normals, surface, triangles }) => {
-        const geometry = new BufferGeometry();
-        geometry.setAttribute("position", new BufferAttribute(positions, 3));
-        geometry.setAttribute("normal", new BufferAttribute(normals, 3));
-        geometry.setAttribute("surface", new BufferAttribute(surface, 2));
-        geometry.setIndex(new BufferAttribute(triangles, 1));
-        return geometry;
-      }),
-    );
+    const geometries = data.map(({ positions, normals, surface, triangles }) => {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new BufferAttribute(positions, 3));
+      geometry.setAttribute("normal", new BufferAttribute(normals, 3));
+      geometry.setAttribute("surface", new BufferAttribute(surface, 2));
+      geometry.setIndex(new BufferAttribute(triangles, 1));
+      return geometry;
+    });
+    resolve({ pieces: geometries.slice(0, PIECES.length), core: geometries[PIECES.length] });
     worker.terminate();
   };
 });

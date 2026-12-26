@@ -27,7 +27,7 @@ function createTamperedStateUrl(
 test.describe("Continue on Desktop - State URL Transfer", () => {
   test.beforeEach(async ({ page }) => {
     // Clear any stored state before each test
-    await page.goto("/");
+    await page.goto("/spinner");
     await page.evaluate(() => {
       localStorage.clear();
       sessionStorage.clear();
@@ -203,7 +203,7 @@ test.describe("Continue on Desktop - State URL Transfer", () => {
 
 test.describe("Continue on Desktop - Edge Cases", () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/spinner");
     await page.evaluate(() => {
       localStorage.clear();
       sessionStorage.clear();

@@ -1,22 +1,16 @@
-import { FaHome } from "react-icons/fa";
 import { Link } from "react-router";
 
+import { useTitle } from "@/hooks/useTitle";
+
 export const NotFound = () => {
+  useTitle("Not found");
+
   return (
-    <div className="justify-center h-[50vh] align-bottom flex">
-      <div className="m-auto text-white bg-zinc-800/75 rounded-2xl p-5">
-        <h1>404 Not Found</h1>
-        <p>The page you are looking for does not exist. :(</p>
-        <Link
-          to="/"
-          className="p-5 flex justify-center align-middle bg-zinc-600 cursor-pointer rounded-2xl gap-5 m-5"
-        >
-          <FaHome className="h-16 w-16" />
-          <span className="m-1 text-center align-middle flex">
-            <div className="m-auto text-5xl">Home</div>
-          </span>
-        </Link>
-      </div>
+    <div className="flex w-fit flex-col gap-[1.1em]">
+      <h1>There's nothing here.</h1>
+      <Link to="/" className="link">
+        Home
+      </Link>
     </div>
   );
 };

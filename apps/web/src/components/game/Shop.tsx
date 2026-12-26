@@ -73,7 +73,7 @@ export const Shop = ({ compact = false }: { compact?: boolean }) => {
 
   if (compact) {
     return (
-      <div className="flex justify-center gap-2 w-full animate-fade-in">
+      <div className="flex flex-col items-start animate-fade-in">
         {visibleUpgrades.map((upgrade) => (
           <UpgradeButton key={upgrade.id} upgradeId={upgrade.id} compact />
         ))}

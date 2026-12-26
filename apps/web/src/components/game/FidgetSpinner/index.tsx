@@ -150,19 +150,19 @@ const SceneContent = ({
 interface FidgetSpinnerProps extends InputHTMLAttributes<HTMLDivElement> {
   /** Disable WebRTC sync (for standalone/stimulation mode) */
   disableSync?: boolean;
-  /** Hide the status bar with spin count and sync info */
-  hideStatusBar?: boolean;
   /** Enable auto-spin feature (requires upgrade) */
   enableAutoSpin?: boolean;
   /** Enable high-speed renderer with frame caching and motion blur */
   enableHighSpeedRenderer?: boolean;
+  /** Called with how many others it's synced with, or null while it isn't */
+  onPeersChange?: (peers: number | null) => void;
 }
 
 export const FidgetSpinner = ({
   disableSync = false,
-  hideStatusBar = false,
   enableAutoSpin = false,
   enableHighSpeedRenderer = false,
+  onPeersChange,
   ...props
 }: FidgetSpinnerProps) => {
   const dispatch = useAppDispatch();
@@ -325,6 +325,9 @@ export const FidgetSpinner = ({
     onPeerJoin: handlePeerJoin,
   });
 
+  const peers = isConnected ? peerInfo.total : null;
+  useEffect(() => onPeersChange?.(peers), [onPeersChange, peers]);
+
   // Keep broadcast ref updated
   broadcastRef.current = broadcast;
 
@@ -470,23 +473,6 @@ export const FidgetSpinner = ({
 
   return (
     <div {...props}>
-      {!hideStatusBar && (
-        <div className="grid grid-cols-2 gap-4 w-full h-8 items-center text-sm">
-          <span className="text-right tabular-nums">
-            Spins: {spinCount.toLocaleString()}
-          </span>
-          {isConnected && (
-            <span
-              className="flex items-center gap-1.5 text-left text-zinc-300 animate-fade-in"
-            >
-              <span className="w-2 h-2 shrink-0 rounded-full bg-green-500" />
-              {peerInfo.total > 0
-                ? `Synced with ${peerInfo.total} other${peerInfo.total !== 1 ? "s" : ""}`
-                : "Synced"}
-            </span>
-          )}
-        </div>
-      )}
       <Canvas
         camera={{
           position: [0, 4, 0],

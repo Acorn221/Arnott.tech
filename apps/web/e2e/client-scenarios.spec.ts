@@ -105,7 +105,7 @@ test.describe("Client Join Scenarios", () => {
     [page1, page2] = await Promise.all([ctx1.newPage(), ctx2.newPage()]);
 
     // Connect first two clients
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
     await waitForConnected(page1);
     await waitForConnected(page2);
 
@@ -122,7 +122,7 @@ test.describe("Client Join Scenarios", () => {
     const ctx3 = await browser3.newContext({ baseURL: "http://localhost:3000" });
     page3 = await ctx3.newPage();
 
-    await page3.goto("/");
+    await page3.goto("/spinner");
     await waitForConnected(page3);
 
     // Third client should discover existing peers
@@ -149,7 +149,7 @@ test.describe("Client Join Scenarios", () => {
 
     [page1, page2] = await Promise.all([ctx1.newPage(), ctx2.newPage()]);
 
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
     await waitForConnected(page1);
     await waitForConnected(page2);
 
@@ -165,7 +165,7 @@ test.describe("Client Join Scenarios", () => {
     const ctx3 = await browser3.newContext({ baseURL: "http://localhost:3000" });
     page3 = await ctx3.newPage();
 
-    await page3.goto("/");
+    await page3.goto("/spinner");
     await waitForConnected(page3);
     await waitForPeerCount(page3, 1, 20000);
 
@@ -210,7 +210,7 @@ test.describe("Client Leave Scenarios", () => {
 
     [page1, page2] = await Promise.all([ctx1.newPage(), ctx2.newPage()]);
 
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
     await waitForConnected(page1);
     await waitForConnected(page2);
 
@@ -252,7 +252,7 @@ test.describe("Client Leave Scenarios", () => {
 
     [page1, page2] = await Promise.all([ctx1.newPage(), ctx2.newPage()]);
 
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
     await waitForConnected(page1);
     await waitForConnected(page2);
 
@@ -323,7 +323,7 @@ test.describe("Three Clients", () => {
     const page3 = pages[2];
 
     // Connect all
-    await Promise.all([page1.goto("/"), page2.goto("/"), page3.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner"), page3.goto("/spinner")]);
     await Promise.all([
       waitForConnected(page1),
       waitForConnected(page2),

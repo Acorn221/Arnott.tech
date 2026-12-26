@@ -85,7 +85,7 @@ test.describe("Spinner State Sync - Multi-Tab", () => {
     const page2 = await context.newPage();
 
     try {
-      await Promise.all([page1.goto("/"), page2.goto("/")]);
+      await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
       await Promise.all([waitForReady(page1), waitForReady(page2)]);
 
       // Wait for peer discovery and time sync
@@ -115,7 +115,7 @@ test.describe("Spinner State Sync - Multi-Tab", () => {
     const page2 = await context.newPage();
 
     try {
-      await Promise.all([page1.goto("/"), page2.goto("/")]);
+      await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
       await Promise.all([waitForReady(page1), waitForReady(page2)]);
       await page1.waitForTimeout(1000);
 
@@ -150,13 +150,13 @@ test.describe("Spinner State Sync - Multi-Tab", () => {
 
     try {
       // Navigate all tabs (sequentially with waits)
-      await page1.goto("/");
+      await page1.goto("/spinner");
       await page1.waitForLoadState("domcontentloaded");
 
-      await page2.goto("/");
+      await page2.goto("/spinner");
       await page2.waitForLoadState("domcontentloaded");
 
-      await page3.goto("/");
+      await page3.goto("/spinner");
       await page3.waitForLoadState("domcontentloaded");
 
       // Debug: check if pages loaded
@@ -229,7 +229,7 @@ test.describe("Spinner State Sync - Multi-Tab", () => {
     const page2 = await context.newPage();
 
     try {
-      await Promise.all([page1.goto("/"), page2.goto("/")]);
+      await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
       await Promise.all([waitForReady(page1), waitForReady(page2)]);
       await page1.waitForTimeout(1000);
 
@@ -277,7 +277,7 @@ test.describe("Spinner State Sync - Multi-Browser", () => {
   });
 
   test("spinning in browser1 syncs to browser2 via WebRTC", async () => {
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
     await Promise.all([waitForReady(page1), waitForReady(page2)]);
 
     // Wait for WebRTC peer discovery (may take longer than local tabs)
@@ -310,7 +310,7 @@ test.describe("Spinner State Sync - Multi-Browser", () => {
   });
 
   test("state converges after network delay", async () => {
-    await Promise.all([page1.goto("/"), page2.goto("/")]);
+    await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
     await Promise.all([waitForReady(page1), waitForReady(page2)]);
 
     // Wait for peer discovery
@@ -356,7 +356,7 @@ test.describe("Spinner State Sync - Edge Cases", () => {
 
     try {
       // Navigate in parallel to ensure both pages are ready at similar times
-      await Promise.all([page1.goto("/"), page2.goto("/")]);
+      await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
       await Promise.all([waitForReady(page1), waitForReady(page2)]);
 
       // Wait for peer discovery and time sync
@@ -396,7 +396,7 @@ test.describe("Spinner State Sync - Edge Cases", () => {
 
     try {
       // Navigate in parallel (proven to work reliably)
-      await Promise.all([page1.goto("/"), page2.goto("/")]);
+      await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
       await Promise.all([waitForReady(page1), waitForReady(page2)]);
 
       // Wait for peer discovery
@@ -431,7 +431,7 @@ test.describe("Spinner State Sync - Edge Cases", () => {
 
     try {
       // Navigate in parallel
-      await Promise.all([page1.goto("/"), page2.goto("/")]);
+      await Promise.all([page1.goto("/spinner"), page2.goto("/spinner")]);
       await Promise.all([waitForReady(page1), waitForReady(page2)]);
 
       // Wait for peer discovery
