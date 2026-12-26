@@ -335,13 +335,14 @@ export class CubeController {
     this.onChange?.();
   }
 
-  pointerDown(pointer: Vector2, time: number) {
+  /** Turns the layer under it, or the whole cube if there isn't one or it shouldn't */
+  pointerDown(pointer: Vector2, time: number, canTurnLayer = true) {
     if (this.drag || this.isLocked) return;
     this.orbitVelocity.set(0, 0);
     this.isIdle = false;
     this.targetView = null;
     this.onView?.(this.orientation.toArray());
-    const hit = this.pick(pointer);
+    const hit = canTurnLayer ? this.pick(pointer) : null;
     if (hit) this.settle();
     this.drag = hit
       ? { type: "pending", start: pointer.clone(), hit }
@@ -383,6 +384,14 @@ export class CubeController {
       };
       this.onDrag?.({ axis, layer, angle: eased });
     }
+    this.onChange?.();
+  }
+
+  /** Let go, putting back any layer that was being turned */
+  cancelDrag() {
+    const { drag } = this;
+    this.drag = null;
+    if (drag?.type === "turn") this.onDrag?.(null);
     this.onChange?.();
   }
 

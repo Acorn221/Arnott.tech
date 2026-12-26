@@ -190,13 +190,40 @@ const AXES = [
   new Vector3(0, 0, 1),
 ];
 
+const HOLD_MS = 280;
+const HOLD_MOVE_PX = 8;
+
+/**
+ * With a mouse, layers turn when dragged, and so does the whole cube from beside it.
+ * There's no room beside it on a phone, so two fingers turn the whole cube, or just
+ * one while there are worlds to look at. Layers can still be turned then, after a hold.
+ */
 const usePointer = (controller: CubeController) => {
   const canvas = useThree((state) => state.gl.domElement);
 
   useEffect(() => {
-    let pointerId: number | null = null;
+    const pointers = new Map<number, Vector2>();
+    let hold: { start: Vector2; timer: ReturnType<typeof setTimeout> } | null = null;
     const toPointer = (e: { clientX: number; clientY: number }) =>
       new Vector2(e.clientX, e.clientY);
+
+    const getMiddle = () => {
+      const all = [...pointers.values()];
+      return all.reduce((sum, at) => sum.add(at), new Vector2()).divideScalar(all.length);
+    };
+    const stopHold = () => {
+      if (hold) clearTimeout(hold.timer);
+      hold = null;
+    };
+    const startHold = (start: Vector2) => {
+      const timer = setTimeout(() => {
+        hold = null;
+        controller.cancelDrag();
+        controller.pointerDown(start, performance.now());
+        navigator.vibrate?.(10);
+      }, HOLD_MS);
+      hold = { start, timer };
+    };
 
     let mouse: Vector2 | null = null;
 
@@ -216,21 +243,32 @@ const usePointer = (controller: CubeController) => {
       updateCursor();
     };
     const handleDown = (e: PointerEvent) => {
-      if (pointerId !== null || e.button !== 0 || controller.isLocked) return;
-      pointerId = e.pointerId;
+      if (pointers.size > 1 || e.button !== 0 || controller.isLocked) return;
+      const isTouch = e.pointerType === "touch";
+      const isSecond = pointers.size === 1;
+      if (isSecond && !isTouch) return;
+      const pointer = toPointer(e);
+      pointers.set(e.pointerId, pointer);
       canvas.setPointerCapture(e.pointerId);
-      controller.pointerDown(toPointer(e), e.timeStamp);
+      stopHold();
+      if (isSecond) controller.cancelDrag();
+      const isLooking = isSecond || (isTouch && controller.isOpen);
+      controller.pointerDown(getMiddle(), e.timeStamp, !isLooking);
+      if (isLooking && !isSecond && controller.isOver(pointer)) startHold(pointer);
       setCursor(e);
     };
     const handleMove = (e: PointerEvent) => {
-      if (e.pointerId === pointerId) {
-        controller.pointerMove(toPointer(e), e.timeStamp);
+      if (pointers.has(e.pointerId)) {
+        const pointer = toPointer(e);
+        pointers.set(e.pointerId, pointer);
+        if (hold && pointer.distanceTo(hold.start) > HOLD_MOVE_PX) stopHold();
+        controller.pointerMove(getMiddle(), e.timeStamp);
       }
       setCursor(e);
     };
     const handleUp = (e: PointerEvent) => {
-      if (e.pointerId !== pointerId) return;
-      pointerId = null;
+      if (!pointers.delete(e.pointerId)) return;
+      stopHold();
       controller.pointerUp(e.timeStamp);
       setCursor(e);
     };
@@ -241,7 +279,7 @@ const usePointer = (controller: CubeController) => {
     // Swiping beside the cube still scrolls the page
     const handleTouchStart = (e: TouchEvent) => {
       if (controller.isLocked) return;
-      if (controller.isOver(toPointer(e.touches[0]))) e.preventDefault();
+      if ([...e.touches].some((touch) => controller.isOver(toPointer(touch)))) e.preventDefault();
     };
 
     canvas.style.touchAction = "pan-y";
@@ -254,6 +292,7 @@ const usePointer = (controller: CubeController) => {
     canvas.addEventListener("pointerleave", handleLeave);
     canvas.addEventListener("touchstart", handleTouchStart, { passive: false });
     return () => {
+      stopHold();
       controller.onLockChange = null;
       canvas.removeEventListener("pointerdown", handleDown);
       canvas.removeEventListener("pointermove", handleMove);

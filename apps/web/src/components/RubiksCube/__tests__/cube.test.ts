@@ -397,6 +397,43 @@ describe("CubeController", () => {
   });
 });
 
+describe("looking around", () => {
+  const create = () => {
+    const camera = new PerspectiveCamera(25, 1);
+    camera.position.set(0, 0, 12.8);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    const cube = new CubeController(SOLVED, camera, () => new DOMRect(0, 0, 400, 400));
+    cube.setState(SOLVED);
+    return cube;
+  };
+  const middle = new Vector2(200, 200);
+  const aside = new Vector2(260, 200);
+
+  it("turns the whole cube from on top of it if layers shouldn't turn", () => {
+    const cube = create();
+    const before = cube.orientation.clone();
+    cube.pointerDown(middle, 0, false);
+    cube.pointerMove(aside, 100);
+    expect(cube.turning).toBeNull();
+    expect(cube.orientation.angleTo(before)).toBeGreaterThan(0.3);
+  });
+
+  it("puts a layer back if it's let go of to look around", () => {
+    const cube = create();
+    let moves = 0;
+    cube.onMove = () => moves++;
+    cube.pointerDown(middle, 0);
+    cube.pointerMove(aside, 100);
+    expect(cube.turning).not.toBeNull();
+    cube.cancelDrag();
+    for (let i = 0; i < 240; i++) cube.step(1 / 60);
+    expect(cube.turning).toBeNull();
+    expect(cube.state).toBe(SOLVED);
+    expect(moves).toBe(0);
+  });
+});
+
 describe("solving it", () => {
   const create = (state: string) => {
     const cube = new CubeController(state, new PerspectiveCamera(), () => new DOMRect());
