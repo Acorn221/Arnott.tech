@@ -66,7 +66,7 @@ export const Talks = () => {
             </p>
           </div>
           <p>{talk.description}</p>
-          <a href={talk.writeUp} target="_blank" rel="noopener" className="link self-start">
+          <a href={talk.writeUp} target="_blank" rel="noopener" className="link tap self-start">
             Read the write-up
           </a>
         </article>

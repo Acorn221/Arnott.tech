@@ -1,10 +1,11 @@
-import { Environment,OrbitControls } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
+import { Environment } from "@react-three/drei";
+import { Canvas, useThree } from "@react-three/fiber";
 import {
   type InputHTMLAttributes,
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -66,6 +67,28 @@ const AUTO_SPIN_INTERVALS = [1000, 800, 650, 500, 400, 300, 200, 150];
 /** Auto spin velocity boosts by level (radians/second) - top 3 levels exceed manual spinning */
 const AUTO_SPIN_BOOSTS = [4, 5, 6, 8, 10, 25, 35, 50];
 
+const FOV = 24;
+/** From its middle to the end of an arm, with a little to spare */
+const REACH = 1;
+const CLOSEST = 4;
+
+/** Looks down at 45 degrees, from far enough to see it all as it spins, whatever shape the canvas is */
+const Framing = () => {
+  const camera = useThree((state) => state.camera);
+  const { width, height } = useThree((state) => state.size);
+
+  useLayoutEffect(() => {
+    const slope = Math.tan((FOV * Math.PI) / 360);
+    const tilted = REACH * Math.SQRT1_2;
+    const toFitWidth = Math.hypot((REACH * height) / (slope * width), tilted);
+    const toFitHeight = tilted * (1 + 1 / slope);
+    camera.position.set(0, 1, 1).setLength(Math.max(CLOSEST, toFitWidth, toFitHeight));
+    camera.lookAt(0, 0, 0);
+  }, [camera, width, height]);
+
+  return null;
+};
+
 /** Scene content wrapper - conditionally uses HighSpeedRenderer */
 interface SceneContentProps {
   enableHighSpeedRenderer: boolean;
@@ -106,13 +129,7 @@ const SceneContent = ({
         <Environment files={ENVIRONMENT} />
       </ErrorBoundary>
       <ambientLight intensity={0.2} />
-      <OrbitControls
-        enableZoom={false}
-        enablePan={false}
-        enableRotate={false}
-        minPolarAngle={Math.PI / 4}
-        maxPolarAngle={Math.PI / 4}
-      />
+      <Framing />
       <ErrorBoundary fallback={null}>
         <Suspense fallback={null}>
           <InteractiveSpinner
@@ -475,9 +492,7 @@ export const FidgetSpinner = ({
     <div {...props}>
       <Canvas
         camera={{
-          position: [0, 4, 0],
-          fov: 24,
-          rotation: [-Math.PI / 2, 0, 0],
+          fov: FOV,
         }}
         shadows
         dpr={[1, 1.5]}

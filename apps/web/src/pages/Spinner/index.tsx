@@ -27,22 +27,22 @@ export const Spinner = () => {
 
   return (
     <>
-      <div className="relative z-10 flex w-fit flex-col gap-[1.1em]">
+      <div className="relative z-10 w-fit">
         <h1 className="sr-only">Spinner</h1>
-        <div>
-          <p className="tabular-nums">Spins: {spinCount.toLocaleString()}</p>
-          <p className="min-h-[1.5em] text-quiet">{peers !== null && describePeers(peers)}</p>
-        </div>
-        <Shop compact />
+        <p className="tabular-nums">Spins: {spinCount.toLocaleString()}</p>
+        <p className="min-h-[1.5em] text-quiet">{peers !== null && describePeers(peers)}</p>
       </div>
       <ErrorBoundary fallback={null}>
         <Suspense fallback={null}>
           <FidgetSpinner
             onPeersChange={setPeers}
-            className="-mx-5 h-[90vw] select-none md:absolute md:mx-0 md:right-0 md:top-0 md:h-screen md:w-2/3"
+            className="-mx-5 h-[min(90vw,60svh)] select-none md:absolute md:mx-0 md:right-0 md:top-11 md:h-[calc(100svh-44px)] md:w-2/3"
           />
         </Suspense>
       </ErrorBoundary>
+      <div className="relative z-10 w-fit md:mt-[1.1em]">
+        <Shop compact />
+      </div>
       {isGamblingUnlocked && (
         <div data-slot-machine className="h-[400px] md:mt-[70vh] md:h-[500px]">
           <ErrorBoundary fallback={null}>

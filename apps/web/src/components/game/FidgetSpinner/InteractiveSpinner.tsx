@@ -2,6 +2,7 @@ import {
   type ThreeElements,
   type ThreeEvent,
   useFrame,
+  useThree,
 } from "@react-three/fiber";
 import {
   type Dispatch,
@@ -88,6 +89,7 @@ export const InteractiveSpinner = ({
   ...props
 }: InteractiveSpinnerProps) => {
   const groupRef = useRef<THREE.Group>(null);
+  const canvas = useThree((state) => state.gl.domElement);
   const isDragging = useRef(false);
   const frameCount = useRef(0);
 
@@ -256,6 +258,16 @@ export const InteractiveSpinner = ({
       window.removeEventListener("mouseleave", resetCursor);
     };
   }, [resetCursor]);
+
+  // Swiping beside the spinner still scrolls the page
+  useEffect(() => {
+    const keepStill = (e: TouchEvent) => {
+      if (isDragging.current) e.preventDefault();
+    };
+    canvas.style.touchAction = "pan-y";
+    canvas.addEventListener("touchstart", keepStill, { passive: false });
+    return () => canvas.removeEventListener("touchstart", keepStill);
+  }, [canvas]);
 
   useFrame((_, delta) => {
     if (!groupRef.current) return;

@@ -43,7 +43,7 @@ const Framing = ({ pose, mode }: { pose: PiecePose; mode: Mode }) => {
 
   useFrame((_, delta) => {
     // It leaves from wherever it was
-    const gap = getGap();
+    const gap = getGap(mode);
     const isLeaving = mode === "away" && lastSize.current !== "";
     const goal = isLeaving ? pose.spot : (gap ?? getSpot(mode, width, height));
     // Scrolls with the page, rather than catching up with it

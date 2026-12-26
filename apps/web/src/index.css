@@ -79,6 +79,12 @@ body {
     text-decoration-color: currentColor;
   }
 
+  /* Easier to hit with a thumb, without moving anything */
+  .tap {
+    padding-block: 0.6rem;
+    margin-block: -0.6rem;
+  }
+
   .prose.prose-page {
     --tw-prose-body: var(--ink);
     --tw-prose-headings: var(--ink);

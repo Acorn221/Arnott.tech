@@ -21,7 +21,7 @@ export const ProjectPage = () => {
       <p>{text}</p>
       <p className="flex flex-wrap gap-x-6">
         {links.map(({ label, url }) => (
-          <a key={url} href={url} target="_blank" rel="noopener" className="link">
+          <a key={url} href={url} target="_blank" rel="noopener" className="link tap">
             {label}
           </a>
         ))}
@@ -29,7 +29,7 @@ export const ProjectPage = () => {
       {image && <img key={image.src} src={image.src} alt={image.alt} className="my-4 max-h-[340px] max-w-full self-start" />}
       <p className="text-quiet">
         Next:{" "}
-        <Link to={`/work/${next.slug}`} className="link">
+        <Link to={`/work/${next.slug}`} className="link tap">
           {next.title}
         </Link>
       </p>
