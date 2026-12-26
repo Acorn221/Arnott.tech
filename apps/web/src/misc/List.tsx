@@ -10,12 +10,15 @@ interface ListItemProps {
   title: string;
   note: string;
   href: string;
+  /** Icons to put on the right */
+  children?: ReactNode;
 }
 
-export const ListItem = ({ title, note, href }: ListItemProps) => {
+export const ListItem = ({ title, note, href, children }: ListItemProps) => {
   const className = "link after:absolute after:inset-0";
   return (
-    <li className="relative border-t border-line py-3">
+    <li className="relative flex items-center justify-between gap-4 border-t border-line py-3">
+      <div>
       {href.startsWith("/") ? (
         <Link to={href} className={className}>
           {title}
@@ -26,6 +29,9 @@ export const ListItem = ({ title, note, href }: ListItemProps) => {
         </a>
       )}
       <span className="block text-quiet">{note}</span>
+      </div>
+      {/* Above the link that covers the whole row */}
+      {children && <div className="relative z-10 -mr-2 flex shrink-0">{children}</div>}
     </li>
   );
 };
