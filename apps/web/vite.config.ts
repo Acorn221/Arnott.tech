@@ -15,7 +15,7 @@ export default defineConfig({
     host: true,
     proxy: {
       "/api": {
-        target: "http://localhost:8787",
+        target: "http://localhost:8790",
         changeOrigin: true,
         ws: true, // Enable WebSocket proxying
       },

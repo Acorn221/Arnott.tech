@@ -9,7 +9,7 @@ import { test, expect, chromium, type Browser, type Page } from "@playwright/tes
  *
  * Prerequisites:
  * - Dev server running at localhost:3000
- * - Signaling server running at ws://localhost:8787/api/signal/ws
+ * - Signaling server running at ws://localhost:8790/api/signal/ws
  */
 
 // Helper to get sync state from page (query coordinator directly for live data)

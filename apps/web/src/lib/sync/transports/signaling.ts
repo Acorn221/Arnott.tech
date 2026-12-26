@@ -29,9 +29,6 @@ function getWsUrl(signalingUrl?: string): string {
   if (signalingUrl) {
     return signalingUrl;
   }
-  if (import.meta.env.DEV) {
-    return "ws://localhost:8787";
-  }
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   return `${protocol}//${window.location.host}`;
 }
