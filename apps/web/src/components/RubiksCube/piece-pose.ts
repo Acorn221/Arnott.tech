@@ -145,6 +145,11 @@ export class PiecePose {
     return clamp(Math.max(apart, listed, single, away) * 3);
   }
 
+  /** How much a center has let go of its spring, from 0 to 1, as they don't stretch across the page */
+  getLetGo(i: number) {
+    return smooth(Math.max(this.pieces[i].away, this.coreAway) * 6);
+  }
+
   /** How much light reaches the core */
   get exposure() {
     return this.pieces.reduce((sum, _, i) => sum + this.getApart(i), 0) / this.pieces.length;

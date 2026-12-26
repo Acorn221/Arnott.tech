@@ -100,6 +100,8 @@ const CORE = { ball: 0.4, post: 0.175, length: 0.6, rounding: 0.035 };
 /** Signed distance to the part in the middle that all six centers are screwed to */
 export const getCoreDistance = (p: Vec) => {
   let distance = length3(p[0], p[1], p[2]) - CORE.ball;
+  /** For the screws, which come out along with the centers */
+  let hole = Infinity;
   for (let axis = 0; axis < 3; axis++) {
     const across = length2(p[(axis + 1) % 3], p[(axis + 2) % 3]) - CORE.post + CORE.rounding;
     const along = Math.abs(p[axis]) - CORE.length + CORE.rounding;
@@ -108,8 +110,9 @@ export const getCoreDistance = (p: Vec) => {
       Math.min(Math.max(across, along), 0) -
       CORE.rounding;
     distance = fuse(distance, post, 0.06);
+    hole = Math.min(hole, Math.max(length2(p[(axis + 1) % 3], p[(axis + 2) % 3]) - 0.07, 0.42 - Math.abs(p[axis])));
   }
-  return distance;
+  return carve(distance, hole);
 };
 
 export const createCoreMesh = (cell: number) =>

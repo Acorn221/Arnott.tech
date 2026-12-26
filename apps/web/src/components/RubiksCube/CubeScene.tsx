@@ -9,6 +9,7 @@ import {
   InstancedBufferAttribute,
   type InstancedMesh,
   Matrix4,
+  Mesh,
   Quaternion,
   Vector2,
   Vector3,
@@ -18,10 +19,13 @@ import { applyMove, CUBIES, getStickerIndex, SOLVED, STICKERS, type Vec } from "
 import { CubeController } from "./CubeController";
 import { createTileGeometry } from "./geometry";
 import {
+  CENTERS,
   createMagnetGeometry,
   createScrewGeometry,
   createSpringGeometry,
-  SIDE_MATRICES,
+  placeSpring,
+  SCREW_MATRICES,
+  SPRING,
 } from "./hardware";
 import { createMaterials, surfacePixels } from "./materials";
 import { MAGNET } from "./piece-mesh";
@@ -69,6 +73,8 @@ const STUDIO: { position: Vec; scale: [number, number]; intensity: number }[] = 
 
 const MAX_FRAME_SECONDS = 1 / 30;
 const WORLDS_DELAY_MS = 300;
+/** Only here to pass on how far each spring is stretched */
+const stretched = new Mesh();
 
 const wobble = (i: number, salt: number) => {
   const n = Math.sin((i + 1) * 12.9898 + salt * 78.233) * 43758.5453;
@@ -317,6 +323,8 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
   const areWorldsReady = useRef(false);
   const wasOpen = useRef(false);
   const core = useRef<Group>(null);
+  const screws = useRef<InstancedMesh>(null);
+  const springs = useRef<InstancedMesh>(null);
   const wasNear = useRef(false);
 
   const camera = useThree((state) => state.camera);
@@ -345,7 +353,7 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
       tileGeometry,
     ];
   }, [pieces]);
-  const hardware = useMemo(() => [createScrewGeometry(), createSpringGeometry()], []);
+  const [screwGeometry, springGeometry] = useMemo(() => [createScrewGeometry(), createSpringGeometry()], []);
   const controller = useMemo(
     () =>
       new CubeController(SOLVED, camera, () =>
@@ -436,6 +444,32 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
     }
   };
 
+  /** Screws stay in their centers, and springs stretch to reach them */
+  const moveHardware = (placed: Matrix4[]) => {
+    if (!screws.current || !springs.current) return;
+    for (const [i, piece] of CENTERS.entries()) {
+      screws.current.setMatrixAt(i, new Matrix4().multiplyMatrices(placed[piece], SCREW_MATRICES[i]));
+
+      const { position } = controller.pieces[piece];
+      const side = new Vector3(...position);
+      const turn = controller.getTurn(position);
+      if (turn) side.applyAxisAngle(AXES[turn.axis], turn.angle);
+      const resting = side.clone().multiplyScalar(SPRING.end);
+      const end = new Vector3(...CUBIES[piece])
+        .multiplyScalar(SPRING.end)
+        .applyMatrix4(placed[piece])
+        .sub(pose.core)
+        .lerp(resting, pose.getLetGo(piece));
+      const { matrix, stretch } = placeSpring(side, end);
+      springs.current.setMatrixAt(i, matrix);
+      stretched.morphTargetInfluences = [stretch];
+      springs.current.setMorphAt(i, stretched);
+    }
+    screws.current.instanceMatrix.needsUpdate = true;
+    springs.current.instanceMatrix.needsUpdate = true;
+    if (springs.current.morphTexture) springs.current.morphTexture.needsUpdate = true;
+  };
+
   useFrame((_, delta) => {
     if (!group.current) return;
     const seconds = Math.min(delta, MAX_FRAME_SECONDS);
@@ -508,6 +542,8 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
       mesh.instanceMatrix.needsUpdate = true;
       if (openness) openness.needsUpdate = true;
     }
+
+    moveHardware(placements.map(({ window }) => window));
 
     const tiles = meshes.current[TILE_MESH];
     if (tiles && drawnState.current !== controller.state) {
@@ -595,6 +631,13 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
             ({ color, embers }) => embers && <primitive key={color} object={embers.points} />,
           )}
         </group>
+        <instancedMesh
+          ref={screws}
+          args={[screwGeometry, steel, CENTERS.length]}
+          castShadow
+          receiveShadow
+          frustumCulled={false}
+        />
         <group ref={core}>
           <instancedMesh
             args={[coreGeometry, corePlastic, 1]}
@@ -602,18 +645,13 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
             receiveShadow
             frustumCulled={false}
           />
-          {hardware.map((geometry) => (
-            <instancedMesh
-              key={geometry.uuid}
-              ref={(mesh) => {
-                for (const [i, matrix] of SIDE_MATRICES.entries()) mesh?.setMatrixAt(i, matrix);
-              }}
-              args={[geometry, steel, SIDE_MATRICES.length]}
-              castShadow
-              receiveShadow
-              frustumCulled={false}
-            />
-          ))}
+          <instancedMesh
+            ref={springs}
+            args={[springGeometry, steel, CENTERS.length]}
+            castShadow
+            receiveShadow
+            frustumCulled={false}
+          />
         </group>
       </group>
       <WorldsPass windows={windows} pose={pose} />

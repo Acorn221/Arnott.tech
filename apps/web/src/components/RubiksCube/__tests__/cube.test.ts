@@ -13,6 +13,7 @@ import {
 } from "../cube";
 import { CubeLog, type Turn } from "../cube-log";
 import { CELEBRATE_EVERY_MS, CubeController, MIN_SOLVE_TURNS } from "../CubeController";
+import { placeSpring, SPRING } from "../hardware";
 import { decode, encode, type View } from "../messages";
 import { createCoreMesh, createDistance, createPieceMesh, getCoreDistance, PIECES } from "../piece-mesh";
 import { type Mode, PiecePose } from "../piece-pose";
@@ -636,5 +637,21 @@ describe("PiecePose", () => {
     pose.mode = "away";
     expect(run(5)).toBe(false);
     expect(pose.isGone).toBe(true);
+  });
+});
+
+describe("placeSpring", () => {
+  it("reaches from the core to its center, wherever that's gone", () => {
+    const side = new Vector3(1, 0, 0);
+    const end = new Vector3(1.9, 0.1, -0.05);
+    const { matrix, stretch } = placeSpring(side, end);
+    const start = new Vector3(0, SPRING.start, 0).applyMatrix4(matrix);
+    expect(start.distanceTo(new Vector3(SPRING.start, 0, 0))).toBeCloseTo(0);
+    expect(new Vector3(0, SPRING.end + stretch, 0).applyMatrix4(matrix).distanceTo(end)).toBeCloseTo(0);
+  });
+
+  it("isn't stretched while the cube's together", () => {
+    const side = new Vector3(0, 0, -1);
+    expect(placeSpring(side, side.clone().multiplyScalar(SPRING.end)).stretch).toBeCloseTo(0);
   });
 });

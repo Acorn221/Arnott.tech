@@ -1,9 +1,9 @@
-import { CatmullRomCurve3, CylinderGeometry, LatheGeometry, MathUtils, Matrix4, Quaternion, TubeGeometry, Vector2, Vector3 } from "three";
+import { CatmullRomCurve3, CylinderGeometry, Float32BufferAttribute, LatheGeometry, MathUtils, Matrix4, Quaternion, TubeGeometry, Vector2, Vector3 } from "three";
 
-import type { Vec } from "./cube";
+import { CUBIES } from "./cube";
 
 const SCREW = { radius: 0.05, start: 0.4, end: 1.2, pitch: 0.036 };
-const SPRING = { radius: 0.105, wire: 0.0165, start: 0.6, end: 1.14, coils: 6 };
+export const SPRING = { radius: 0.105, wire: 0.0165, start: 0.585, end: 1.14, coils: 9 };
 
 /** Pointing up. The threads are rings, as you can't tell at this size */
 export const createScrewGeometry = () => {
@@ -30,37 +30,63 @@ export const createScrewGeometry = () => {
   return geometry;
 };
 
+/** The first and last coils lie flat, like a real one's, and only those between them stretch */
+const FLAT = SPRING.wire * 3;
+const STRETCHY = { start: SPRING.start + FLAT, length: SPRING.end - SPRING.start - FLAT * 2 };
+
 const COIL = Array.from({ length: SPRING.coils * 24 + 1 }, (_, i) => {
-  const t = i / (SPRING.coils * 24);
-  // Closer together at the ends, where a real one is ground flat
-  const height = t - Math.sin(t * Math.PI * 2) * 0.07;
-  const angle = t * SPRING.coils * Math.PI * 2;
+  const turns = i / 24;
+  const first = Math.min(turns, 1) - 1;
+  const last = Math.max(turns - SPRING.coils + 1, 0);
+  const between = MathUtils.clamp((turns - 1) / (SPRING.coils - 2), 0, 1);
+  const angle = turns * Math.PI * 2;
   return new Vector3(
     Math.cos(angle) * SPRING.radius,
-    MathUtils.lerp(SPRING.start + SPRING.wire, SPRING.end - SPRING.wire, height),
+    STRETCHY.start + between * STRETCHY.length + (first + last) * SPRING.wire * 2,
     Math.sin(angle) * SPRING.radius,
   );
 });
 
-export const createSpringGeometry = () => 
-  new TubeGeometry(new CatmullRomCurve3(COIL), 260, SPRING.wire, 8);
+/** Morphs to one unit longer, which opens up the coils without thickening the wire */
+export const createSpringGeometry = () => {
+  const segments = 360;
+  const sides = 8;
+  const curve = new CatmullRomCurve3(COIL);
+  const geometry = new TubeGeometry(curve, segments, SPRING.wire, sides);
+  const { count } = geometry.getAttribute("position");
+  const longer = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const { y } = curve.getPointAt(Math.floor(i / (sides + 1)) / segments);
+    longer[i * 3 + 1] = MathUtils.clamp((y - STRETCHY.start) / STRETCHY.length, 0, 1);
+  }
+  geometry.morphAttributes.position = [new Float32BufferAttribute(longer, 3)];
+  geometry.morphTargetsRelative = true;
+  return geometry;
+};
 
 export const createMagnetGeometry = (radius: number) => new CylinderGeometry(radius, radius, 0.05, 32);
 
-const SIDES: Vec[] = [
-  [1, 0, 0],
-  [-1, 0, 0],
-  [0, 1, 0],
-  [0, -1, 0],
-  [0, 0, 1],
-  [0, 0, -1],
-];
+const UP = new Vector3(0, 1, 0);
 
-/** One of each for every center, all turned to different angles */
-export const SIDE_MATRICES = SIDES.map((side, i) =>
+/** Which pieces are screwed to the core */
+export const CENTERS = CUBIES.map((_, i) => i).filter((i) => CUBIES[i].filter(Boolean).length === 1);
+
+/** From pointing up to where each center belongs, all turned to different angles */
+export const SCREW_MATRICES = CENTERS.map((piece, i) =>
   new Matrix4()
-    .makeRotationFromQuaternion(
-      new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(...side)),
-    )
+    .makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(UP, new Vector3(...CUBIES[piece])))
     .multiply(new Matrix4().makeRotationY(i * 1.9)),
 );
+
+/**
+ * Runs a spring from the end of a post on the core to the inside of its center.
+ * `side` is which way the post points.
+ */
+export const placeSpring = (side: Vector3, end: Vector3) => {
+  const start = side.clone().multiplyScalar(SPRING.start);
+  const along = end.clone().sub(start);
+  const stretch = along.length() - (SPRING.end - SPRING.start);
+  const turn = new Quaternion().setFromUnitVectors(UP, along.normalize());
+  const origin = start.addScaledVector(along, -SPRING.start);
+  return { matrix: new Matrix4().compose(origin, turn, new Vector3(1, 1, 1)), stretch };
+};
