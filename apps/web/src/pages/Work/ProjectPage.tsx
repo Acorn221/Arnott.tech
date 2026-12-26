@@ -15,8 +15,7 @@ export const ProjectPage = () => {
   const next = visibleProjects[(visibleProjects.indexOf(project) + 1) % visibleProjects.length];
 
   return (
-    <article className="pointer-events-none flex max-w-[480px] flex-col gap-[1.1em] [&>:not([data-cube-gap])]:pointer-events-auto">
-      <div data-cube-gap className="h-[230px] md:hidden" />
+    <article className="flex max-w-[480px] flex-col gap-[1.1em]">
       <h1>{title}</h1>
       <p>{text}</p>
       <p className="flex flex-wrap gap-x-6">

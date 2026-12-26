@@ -576,7 +576,7 @@ describe("PiecePose", () => {
     expect(pose.isWhole).toBe(false);
   });
 
-  it.each<Mode>(["home", "list", "single", "away"])(
+  it.each<Mode>(["home", "away"])(
     "waits for the worlds to close before moving any pieces (%s)",
     (mode) => {
       const { cube, pose, run } = setup("home");
@@ -584,7 +584,6 @@ describe("PiecePose", () => {
       run(3);
       pose.isNear = false;
       pose.mode = mode;
-      pose.rows = new Map([[0, { index: 0, x: 50, y: 80, isActive: false }]]);
       for (let i = 0; i < 60; i++) pose.step(cube, cube.orientation, 0, true, 1 / 60);
       expect(pose.isWhole).toBe(true);
       run(1);
@@ -621,22 +620,22 @@ describe("PiecePose", () => {
     expect(getPosition(top).distanceTo(expected)).toBeLessThan(0.05);
   });
 
-  it("puts one piece beside each row, and leaves the rest whole", () => {
-    const { cube, pose, run } = setup("list");
-    pose.rows = new Map([0, 1, 2].map((i) => [i, { index: i, x: 50, y: i * 80, isActive: false }]));
-    run(5);
-    expect(cube.pieces.filter((_, i) => pose.getMatrix(i))).toHaveLength(3);
+  it("comes together and stays that way on pages with more words", () => {
+    const { pose, run } = setup("home");
+    run(3);
+    pose.mode = "whole";
+    expect(run(3)).toBe(false);
+    expect(pose.isWhole).toBe(true);
+    expect(pose.canOpenWorlds).toBe(false);
   });
 
-  it("leaves one piece on the page, or none, and then stops", () => {
-    const { cube, pose, run, getPosition } = setup("single");
-    run(5);
-    const distances = cube.pieces.map((_, i) => getPosition(i).length());
-    expect(distances.filter((n) => n < 1)).toHaveLength(1);
-    expect(distances.filter((n) => n > 10)).toHaveLength(25);
+  it("flies off the page, and then stops", () => {
+    const { cube, pose, run, getPosition } = setup("home");
+    run(3);
     pose.mode = "away";
     expect(run(5)).toBe(false);
     expect(pose.isGone).toBe(true);
+    for (const i of cube.pieces.keys()) expect(getPosition(i).length()).toBeGreaterThan(8);
   });
 });
 

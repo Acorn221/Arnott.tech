@@ -135,9 +135,6 @@ const getSource = () => {
 
 const source = getSource();
 
-/** Which piece of the cube is this project's */
-export const getPiece = (project: Project) => projects.indexOf(project);
-
 export const visibleProjects = projects.filter(
   ({ hideFromSource }) => !hideFromSource?.includes(source),
 );

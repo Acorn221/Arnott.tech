@@ -25,13 +25,12 @@ export const PostList = () => {
 
   return (
     <List>
-      {posts.map(({ href, title, publishedAt }, i) => (
+      {posts.map(({ href, title, publishedAt }) => (
         <ListItem
           key={href}
           title={title}
           note={formatDate(publishedAt)}
           href={href}
-          piece={i}
         />
       ))}
     </List>

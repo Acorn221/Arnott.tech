@@ -7,7 +7,7 @@ import { addSpins } from "@/store/slices/gameSlice";
 
 import type { CubeController } from "./CubeController";
 import { CubeScene } from "./CubeScene";
-import { CAMERA, MAX_ROWS, type Mode, PiecePose, type Spot } from "./piece-pose";
+import { CAMERA, type Mode, PiecePose, type Spot } from "./piece-pose";
 import { getGap, getSpot, REACH } from "./spots";
 
 declare global {
@@ -43,7 +43,7 @@ const Framing = ({ pose, mode }: { pose: PiecePose; mode: Mode }) => {
 
   useFrame((_, delta) => {
     // It leaves from wherever it was
-    const gap = getGap(mode);
+    const gap = getGap();
     const isLeaving = mode === "away" && lastSize.current !== "";
     const goal = isLeaving ? pose.spot : (gap ?? getSpot(mode, width, height));
     // Scrolls with the page, rather than catching up with it
@@ -84,7 +84,7 @@ const Reach = ({ pose, mode }: { pose: PiecePose; mode: Mode }) => {
     pose.mode = mode;
     pose.isNear = false;
     invalidate();
-    if (mode !== "home") return;
+    if (mode === "away") return;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let isPressed = false;
@@ -143,43 +143,12 @@ const Reach = ({ pose, mode }: { pose: PiecePose; mode: Mode }) => {
   return null;
 };
 
-/**
- * Follows any elements with a data-piece, which is where in the list they are.
- * Long lists share pieces, which hop along to whichever row's on screen.
- */
-const Rows = ({ pose }: { pose: PiecePose }) => {
-  const canvas = useThree((state) => state.gl.domElement);
-
-  useFrame(() => {
-    const { left, top, height } = canvas.getBoundingClientRect();
-    const fromMiddle = (y: number) => Math.abs(y - height / 2);
-    pose.rows.clear();
-    for (const element of document.querySelectorAll<HTMLElement>("[data-piece]")) {
-      const rect = element.getBoundingClientRect();
-      const index = Number(element.dataset.piece);
-      const y = rect.top - top + rect.height / 2;
-      const other = pose.rows.get(index % MAX_ROWS);
-      if (other && fromMiddle(other.y) <= fromMiddle(y)) continue;
-      pose.rows.set(index % MAX_ROWS, {
-        index,
-        x: rect.left - left + 20,
-        y,
-        isActive: element.matches(":hover, :focus-within"),
-      });
-    }
-  }, -1);
-
-  return null;
-};
-
 interface RubiksCubeProps {
   mode: Mode;
-  /** Which piece, if there's a single one */
-  single?: number;
 }
 
 /** Fills the page, behind the words */
-export const RubiksCube = ({ mode, single = 0 }: RubiksCubeProps) => {
+export const RubiksCube = ({ mode }: RubiksCubeProps) => {
   const dispatch = useAppDispatch();
   const handleSolve = useCallback(() => {
     dispatch(addSpins(SOLVE_REWARD));
@@ -190,9 +159,8 @@ export const RubiksCube = ({ mode, single = 0 }: RubiksCubeProps) => {
   const pose = poseRef.current;
 
   useEffect(() => {
-    pose.single = single;
     if (import.meta.env.DEV) window.__pose__ = pose;
-  }, [pose, single]);
+  }, [pose]);
 
   return (
     <div
@@ -210,7 +178,6 @@ export const RubiksCube = ({ mode, single = 0 }: RubiksCubeProps) => {
         <Suspense fallback={null}>
           <Reach pose={pose} mode={mode} />
           <Framing pose={pose} mode={mode} />
-          {mode === "list" && <Rows pose={pose} />}
           <CubeScene pose={pose} isAway={mode === "away"} onSolve={handleSolve} />
         </Suspense>
       </Canvas>
