@@ -23,7 +23,7 @@ export const WINDOWS_PER_WORLD = 9;
 /** How far open they are once the stickers can't be seen */
 const COVERED = 0.66;
 const OPEN_SECONDS = 1.6;
-const CLOSE_SECONDS = 0.6;
+const CLOSE_SECONDS = 0.85;
 
 /** Which way is up in the world behind a face */
 const getUp = ([, y]: Vec): Vec => (y === 0 ? [0, 1, 0] : [0, 0, -y]);

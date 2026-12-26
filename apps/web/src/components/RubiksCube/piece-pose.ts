@@ -31,8 +31,6 @@ export const CAMERA = { height: 0.4, distance: 12.8 };
 
 const TOGETHER_SECONDS = 0.95;
 const APART_SECONDS = 1.5;
-/** Lets the worlds close before coming apart */
-const CLOSE_SECONDS = 0.55;
 /** How much of coming together is spent waiting for others to go first */
 const STAGGER = 0.5;
 /** How long it stays neatly exploded, or drifting, before changing to the other */
@@ -112,8 +110,6 @@ export class PiecePose {
 
   private kickSpeed = new Vector3();
   private progress = 1;
-  private wait = 0;
-  private wereWorldsOpen = false;
   private time = 0;
   private styleTime = 0;
   /** From 0 when neatly exploded to 1 when drifting */
@@ -160,17 +156,11 @@ export class PiecePose {
     return at.lerp(new Vector3(0, CAMERA.height, CAMERA.distance), z / CAMERA.distance);
   }
 
-  private stepProgress(seconds: number, areWorldsOpen: boolean) {
+  private stepProgress(seconds: number) {
     const goal = this.mode === "home" && !this.isNear ? 1 : 0;
-    if (goal === 0) this.wereWorldsOpen ||= areWorldsOpen;
-    else if (this.progress === 0) {
-      if (this.wereWorldsOpen) this.wait = CLOSE_SECONDS;
-      this.wereWorldsOpen = false;
-      // Comes apart the other way each time
-      if (this.wait <= 0) this.changeStyle();
-    }
+    // Comes apart the other way each time
+    if (goal === 1 && this.progress === 0) this.changeStyle();
     if (!this.canAnimate) this.progress = goal;
-    else if (this.wait > 0) this.wait -= seconds;
     else {
       const change = goal ? seconds / APART_SECONDS : -seconds / TOGETHER_SECONDS;
       this.progress = clamp(this.progress + change);
@@ -225,7 +215,9 @@ export class PiecePose {
   /** Returns whether there's more to come */
   step(controller: CubeController, view: Quaternion, lift: number, areWorldsOpen: boolean, seconds: number) {
     if (this.canAnimate) this.time += seconds;
-    this.stepProgress(seconds, areWorldsOpen);
+    // Stays whole until the worlds have closed, whatever it's about to do
+    if (!areWorldsOpen) this.stepProgress(seconds);
+    const mode = areWorldsOpen ? "home" : this.mode;
     this.stepStyle(seconds);
 
     this.kickSpeed.addScaledVector(this.kick, -420 * seconds).multiplyScalar(Math.exp(-16 * seconds));
@@ -246,7 +238,7 @@ export class PiecePose {
     const move = (from: number, isThere: boolean, speed: number) =>
       this.canAnimate ? approach(from, Number(isThere), speed, seconds) : Number(isThere);
 
-    const isCoreAway = this.mode === "single" || this.mode === "away";
+    const isCoreAway = mode === "single" || mode === "away";
     this.coreAway = move(this.coreAway, isCoreAway, isCoreAway ? 3 : 4.5);
     this.core.set(0, -outside * this.coreAway ** 2, 0).applyQuaternion(view.clone().invert());
 
@@ -254,9 +246,9 @@ export class PiecePose {
       const { position, axes } = controller.pieces[i];
       const center = new Vector3(...position);
       const place = ROW_PIECES.indexOf(i);
-      const row = this.mode === "list" ? this.rows.get(place) : undefined;
-      const isSingle = this.mode === "single" && place === this.single;
-      const isAway = this.mode === "away" || (this.mode === "single" && !isSingle);
+      const row = mode === "list" ? this.rows.get(place) : undefined;
+      const isSingle = mode === "single" && place === this.single;
+      const isAway = mode === "away" || (mode === "single" && !isSingle);
       if (row) {
         if (row.index !== piece.row.index && piece.listed > 0) piece.hop += piece.row.y - row.y;
         piece.row = row;
@@ -326,6 +318,6 @@ export class PiecePose {
 
     if (this.isGone) return false;
     const isFloating = this.canAnimate && !this.isWhole;
-    return isFloating || this.wait > 0 || this.kickSpeed.lengthSq() > 0;
+    return isFloating || this.kickSpeed.lengthSq() > 0;
   }
 }

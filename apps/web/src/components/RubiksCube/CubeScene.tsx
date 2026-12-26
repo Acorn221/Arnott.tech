@@ -317,6 +317,7 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
   const areWorldsReady = useRef(false);
   const wasOpen = useRef(false);
   const core = useRef<Group>(null);
+  const wasNear = useRef(false);
 
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
@@ -438,6 +439,8 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
   useFrame((_, delta) => {
     if (!group.current) return;
     const seconds = Math.min(delta, MAX_FRAME_SECONDS);
+    if (wasNear.current && !pose.isNear) controller.rest();
+    wasNear.current = pose.isNear;
     const isMoving = controller.step(seconds);
 
     // Lets the last turn click home before opening
@@ -613,7 +616,7 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
           ))}
         </group>
       </group>
-      <WorldsPass windows={windows} />
+      <WorldsPass windows={windows} pose={pose} />
     </>
   );
 };

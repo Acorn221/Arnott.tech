@@ -4,27 +4,39 @@ import {
   type Group,
   HalfFloatType,
   type InstancedMesh,
+  MathUtils,
   type Object3D,
+  type PerspectiveCamera,
   ShaderMaterial,
   Vector2,
+  Vector4,
   WebGLRenderTarget,
 } from "three";
 
-/** Most pixels to work the worlds out for. Any more and they're stretched to fit, but their edges stay sharp */
-const MAX_PIXELS = window.matchMedia("(pointer: coarse)").matches ? 700_000 : 1_700_000;
-/** Drawn with fewer pixels still while frames take longer than this */
+import type { PiecePose } from "./piece-pose";
+
+const isTouch = window.matchMedia("(pointer: coarse)").matches;
+/** Drawn this many times larger than shown, as it's the only thing smoothing what's inside them */
+const DETAIL = isTouch ? Math.min(window.devicePixelRatio, 2.5) : Math.max(window.devicePixelRatio, 2);
+/** Most pixels of the cube to work out each frame, on anything that can keep up */
+const MAX_PIXELS = isTouch ? 700_000 : 1_600_000;
+/** How much of the page the cube covers, and how far it reaches, in pieces */
+const COVERS = 14.5;
+const REACHES = 2.9;
+/** Drawn with fewer pixels while frames take longer than this */
 const SLOW_FRAME_SECONDS = 1 / 45;
-const FRAMES_TO_JUDGE = 20;
-const MIN_SHARE = 0.15;
+const FRAMES_TO_JUDGE = 30;
+const MIN_SHARE = 0.2;
 
 const FRAGMENT = `
   uniform sampler2D picture;
-  uniform vec2 screenSize;
+  /** Which part of the screen it's of: its corner, then its size */
+  uniform vec4 area;
   uniform vec2 texel;
   uniform float reveal;
 
   void main() {
-    vec2 uv = gl_FragCoord.xy / screenSize;
+    vec2 uv = (gl_FragCoord.xy - area.xy) / area.zw;
     vec4 color = texture2D(picture, uv);
     // The picture's own edges are rougher than the window's, so fill in from beside them
     if (color.a < 0.6 && reveal > 0.7) {
@@ -39,18 +51,23 @@ const FRAGMENT = `
 const isWindow = (object: Object3D): object is InstancedMesh =>
   "isInstancedMesh" in object;
 
+interface WorldsPassProps {
+  windows: RefObject<Group | null>;
+  pose: PiecePose;
+}
+
 /**
  * Draws everything. The worlds are far more work per pixel than anything else, so
- * they're drawn small first, then shown through the windows in the full size picture.
+ * they're drawn first at whatever detail this can manage, then shown through the windows.
  */
-export const WorldsPass = ({ windows }: { windows: RefObject<Group | null> }) => {
+export const WorldsPass = ({ windows, pose }: WorldsPassProps) => {
   const invalidate = useThree((state) => state.invalidate);
 
   const pass = useMemo(
     () => ({
       target: new WebGLRenderTarget(1, 1, { type: HalfFloatType }),
       materials: new Map<InstancedMesh, ShaderMaterial>(),
-      screenSize: new Vector2(),
+      area: new Vector4(),
       texel: new Vector2(),
       share: 1,
       frames: 0,
@@ -69,9 +86,10 @@ export const WorldsPass = ({ windows }: { windows: RefObject<Group | null> }) =>
   }, [pass, invalidate]);
 
   const judgePace = (delta: number) => {
-    pass.frames++;
     // One long pause says nothing about how fast it draws
-    pass.seconds += Math.min(delta, 0.1);
+    if (delta > 0.1) return;
+    pass.frames++;
+    pass.seconds += delta;
     if (pass.frames < FRAMES_TO_JUDGE) return;
     if (pass.seconds / pass.frames > SLOW_FRAME_SECONDS) {
       pass.share = Math.max(pass.share * 0.65, MIN_SHARE);
@@ -88,7 +106,7 @@ export const WorldsPass = ({ windows }: { windows: RefObject<Group | null> }) =>
       uniforms: {
         ...original.uniforms,
         picture: { value: pass.target.texture },
-        screenSize: { value: pass.screenSize },
+        area: { value: pass.area },
         texel: { value: pass.texel },
       },
       vertexShader: original.vertexShader,
@@ -99,22 +117,33 @@ export const WorldsPass = ({ windows }: { windows: RefObject<Group | null> }) =>
     return material;
   };
 
-  useFrame(({ gl, scene, camera }, delta) => {
+  useFrame(({ gl, scene, camera: anyCamera, size: page }, delta) => {
+    const camera = anyCamera as PerspectiveCamera;
     const group = windows.current;
     if (!group?.visible) {
       gl.render(scene, camera);
+      // Another chance, as it might have been busy with something else
+      pass.share = 1;
       pass.frames = 0;
       pass.seconds = 0;
       return;
     }
     judgePace(delta);
 
-    gl.getDrawingBufferSize(pass.screenSize);
-    const { x, y } = pass.screenSize;
-    const scale = Math.min(1, Math.sqrt((MAX_PIXELS * pass.share) / (x * y)));
-    const [width, height] = [Math.ceil(x * scale), Math.ceil(y * scale)];
-    pass.target.setSize(width, height);
-    pass.texel.set(1 / width, 1 / height);
+    // Only the part of the page the cube's on
+    const { x, y, size } = pose.spot;
+    const fit = (at: number, end: number) => MathUtils.clamp(Math.round(at), 0, end);
+    const left = fit(x - size * REACHES, page.width - 1);
+    const top = fit(y - size * REACHES, page.height - 1);
+    const width = Math.max(fit(x + size * REACHES, page.width) - left, 1);
+    const height = Math.max(fit(y + size * REACHES, page.height) - top, 1);
+    const affordable = Math.sqrt(MAX_PIXELS / (COVERS * size ** 2));
+    const detail = Math.min(DETAIL, affordable) * Math.sqrt(pass.share);
+    pass.target.setSize(Math.ceil(width * detail), Math.ceil(height * detail));
+    pass.texel.set(1 / pass.target.width, 1 / pass.target.height);
+    const ratio = gl.getPixelRatio();
+    pass.area.set(left, page.height - top - height, width, height).multiplyScalar(ratio);
+    const view = { offsetX: camera.view?.offsetX ?? 0, offsetY: camera.view?.offsetY ?? 0 };
 
     const meshes = group.children.filter(isWindow);
     const kept = new Set<Object3D>(meshes);
@@ -125,10 +154,12 @@ export const WorldsPass = ({ windows }: { windows: RefObject<Group | null> }) =>
 
     for (const object of hidden) object.visible = false;
     gl.shadowMap.autoUpdate = false;
+    camera.setViewOffset(page.width, page.height, view.offsetX + left, view.offsetY + top, width, height);
     gl.setRenderTarget(pass.target);
     gl.clear();
     gl.render(scene, camera);
     gl.setRenderTarget(null);
+    camera.setViewOffset(page.width, page.height, view.offsetX, view.offsetY, page.width, page.height);
     gl.shadowMap.autoUpdate = true;
     for (const object of hidden) object.visible = true;
 

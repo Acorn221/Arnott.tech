@@ -575,6 +575,22 @@ describe("PiecePose", () => {
     expect(pose.isWhole).toBe(false);
   });
 
+  it.each<Mode>(["home", "list", "single", "away"])(
+    "waits for the worlds to close before moving any pieces (%s)",
+    (mode) => {
+      const { cube, pose, run } = setup("home");
+      pose.isNear = true;
+      run(3);
+      pose.isNear = false;
+      pose.mode = mode;
+      pose.rows = new Map([[0, { index: 0, x: 50, y: 80, isActive: false }]]);
+      for (let i = 0; i < 60; i++) pose.step(cube, cube.orientation, 0, true, 1 / 60);
+      expect(pose.isWhole).toBe(true);
+      run(1);
+      expect(pose.isWhole).toBe(false);
+    },
+  );
+
   it("switches between neatly exploded and drifting by itself", () => {
     const { pose, run, cube } = setup("home");
     const getTilt = () => {

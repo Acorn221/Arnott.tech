@@ -139,7 +139,8 @@ export const createFragment = ({ code, tint, isAerial }: World) => `
     float progress = clamp(reveal * 1.45 - wait, 0.0, 1.0);
     // Starts as light on the stickers, which then spreads over the gaps
     float spread = smoothstep(0.36, 0.62, reveal);
-    float halfSize = mix(0.418, 0.51, spread);
+    // Past the edges of the cube, so the gaps there close along with the others
+    float halfSize = mix(0.418, 0.54, spread);
     float corner = mix(0.105, 0.0, spread);
     vec2 q = abs(vTile) - halfSize + corner;
     float edge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
