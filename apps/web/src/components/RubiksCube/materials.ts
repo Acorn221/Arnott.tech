@@ -101,6 +101,15 @@ const GRAIN = "gl_FragColor.rgb += grainNoise(gl_FragCoord.xy) * 0.014 * gl_Frag
 export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
   const surfaceMap = { value: createSurfaceTexture(surface) };
 
+  /** Light catching the edges, so black plastic still has an outline on a dark page */
+  const rim = { value: 0 };
+  const addRim = (shader: Parameters<typeof inject>[0]) => {
+    shader.uniforms.rim = rim;
+    inject(shader, "fragmentShader", "emissivemap_fragment", `
+      float grazing = 1.0 - saturate(dot(normalize(vViewPosition), normal));
+      totalEmissiveRadiance += rim * pow(grazing, 3.5) * vSurface.r * vec3(0.9, 0.95, 1.0);`);
+  };
+
   const tile = new MeshPhysicalMaterial({
     roughness: 0.6,
     specularIntensity: 0.25,
@@ -147,6 +156,7 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
     specularIntensity: 0.55,
   });
   plastic.onBeforeCompile = (shader) => {
+    addRim(shader);
     shader.uniforms.surfaceMap = surfaceMap;
     inject(shader, "vertexShader", "common", `
       attribute vec2 surface;
@@ -162,7 +172,8 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
     inject(shader, "fragmentShader", "common", `
       varying vec2 vSurface;
       varying vec3 vOpenness;
-      varying vec2 vWear;${FRAGMENT_COMMON}
+      varying vec2 vWear;
+      uniform float rim;${FRAGMENT_COMMON}
       /** How close a point on an outer face is to the tile stuck on it */
       float tileShade(vec2 p, vec2 center) {
         vec2 q = abs(p - center) - ${STRAIGHT};
@@ -217,11 +228,12 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
   /** How much of the light the pieces around it let through */
   const exposure = { value: 0 };
   core.onBeforeCompile = (shader) => {
+    addRim(shader);
     shader.uniforms.surfaceMap = surfaceMap;
     shader.uniforms.exposure = exposure;
     inject(shader, "vertexShader", "common", `attribute vec2 surface;\nvarying vec2 vSurface;${VERTEX_COMMON}`);
     inject(shader, "vertexShader", "begin_vertex", `${VERTEX_MAIN}\nvSurface = surface;`);
-    inject(shader, "fragmentShader", "common", `uniform float exposure;\nvarying vec2 vSurface;${FRAGMENT_COMMON}`);
+    inject(shader, "fragmentShader", "common", `uniform float exposure;\nuniform float rim;\nvarying vec2 vSurface;${FRAGMENT_COMMON}`);
     inject(shader, "fragmentShader", "color_fragment", `
       ${coverSides(0.7, "0.31")}
       float scratch = surfaceDetail.a;
@@ -255,5 +267,5 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
       normal = normalize(normal - along * 0.15);`);
     inject(shader, "fragmentShader", "dithering_fragment", GRAIN);
   };
-  return { tile, plastic, core, steel, exposure };
+  return { tile, plastic, core, steel, exposure, rim };
 };

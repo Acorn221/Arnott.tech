@@ -6,7 +6,9 @@ export const Work = () => {
   useTitle("Work");
 
   return (
-    <List>
+    <>
+      <h1 className="sr-only">Work</h1>
+      <List>
       {visibleProjects.map((project) => (
         <ListItem
           key={project.slug}
@@ -16,6 +18,7 @@ export const Work = () => {
           piece={getPiece(project)}
         />
       ))}
-    </List>
+      </List>
+    </>
   );
 };

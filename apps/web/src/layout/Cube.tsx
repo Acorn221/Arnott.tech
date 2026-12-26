@@ -9,12 +9,17 @@ const RubiksCube = lazy(() =>
   import("@/components/RubiksCube").then((m) => ({ default: m.RubiksCube })),
 );
 
+/** Not any project's, for pages that don't exist */
+const LOST_PIECE = 11;
+
 const getMode = (path: string): { mode: Mode; single?: number } => {
   if (path === "/" || matchPath("/J4a-website", path)) return { mode: "home" };
   if (matchPath("/work", path) || matchPath("/blog", path)) return { mode: "list" };
   const slug = matchPath("/work/:slug", path)?.params.slug;
   const project = projects.find((p) => p.slug === slug);
-  return project ? { mode: "single", single: getPiece(project) } : { mode: "away" };
+  if (project) return { mode: "single", single: getPiece(project) };
+  const hasNoCube = ["/blog/:slug", "/talks", "/spinner"].some((page) => matchPath(page, path));
+  return hasNoCube ? { mode: "away" } : { mode: "single", single: LOST_PIECE };
 };
 
 /** Stays put between pages, so its pieces can move from one to the next */

@@ -26,7 +26,7 @@ export const ProjectPage = () => {
           </a>
         ))}
       </p>
-      {image && <img key={image.src} src={image.src} alt={image.alt} className="my-4 max-h-[340px] max-w-full self-start" />}
+      {image && <img key={image.src} src={image.src} alt={image.alt} className="my-4 outline outline-1 -outline-offset-1 outline-line max-h-[340px] max-w-full self-start" />}
       <p className="text-quiet">
         Next:{" "}
         <Link to={`/work/${next.slug}`} className="link tap">

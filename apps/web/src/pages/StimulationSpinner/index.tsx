@@ -117,7 +117,10 @@ export const StimulationSpinner = () => {
             enableHighSpeedRenderer
             className="w-[700px] h-[400px]"
           />
-          <Shop />
+          {/* Leaves room for the slot machine */}
+          <div className="max-w-[50vw]">
+            <Shop />
+          </div>
         </div>
 
         {/* FTX Investment - bottom left */}
@@ -129,7 +132,7 @@ export const StimulationSpinner = () => {
 
         {/* SlotMachine - bottom right (hidden when VC mode is open) */}
         {(!vcModeUnlocked || vcClosed) && (
-          <div className="absolute bottom-4 right-4 w-[500px] h-[450px]">
+          <div className="absolute bottom-4 right-4 w-[24vw] max-w-[500px] aspect-[10/9]">
             <SlotMachine className="w-full h-full" />
           </div>
         )}

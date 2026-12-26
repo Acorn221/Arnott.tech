@@ -6,9 +6,10 @@ export const NotFound = () => {
   useTitle("Not found");
 
   return (
-    <div className="flex w-fit flex-col gap-[1.1em]">
+    <div className="pointer-events-none flex flex-col gap-[1.1em] [&>:not([data-cube-gap])]:pointer-events-auto [&>:not([data-cube-gap])]:w-fit">
+      <div data-cube-gap className="h-[230px] md:hidden" />
       <h1>There's nothing here.</h1>
-      <Link to="/" className="link">
+      <Link to="/" className="link tap">
         Home
       </Link>
     </div>

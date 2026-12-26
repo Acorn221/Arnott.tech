@@ -161,6 +161,19 @@ export class PiecePose {
     return at.lerp(new Vector3(0, CAMERA.height, CAMERA.distance), z / CAMERA.distance);
   }
 
+  /**
+   * Things near the edge of the page are seen from the side, which stretches them.
+   * This leans a piece the other way, so it looks like it's straight ahead.
+   */
+  private straighten(at: Vector3, amount: number) {
+    const depth = CAMERA.distance - at.z;
+    const lean = new Matrix4().makeShear(0, 0, 0, 0, (-at.x / depth) * amount, ((CAMERA.height - at.y) / depth) * amount);
+    return new Matrix4()
+      .makeTranslation(at)
+      .multiply(lean)
+      .multiply(new Matrix4().makeTranslation(at.clone().negate()));
+  }
+
   private stepProgress(seconds: number) {
     const goal = this.mode === "home" && !this.isNear ? 1 : 0;
     // Comes apart the other way each time
@@ -317,8 +330,9 @@ export class PiecePose {
 
       this.matrices[i] = new Matrix4()
         .compose(at, turn, new Vector3(scale, scale, scale))
-        .multiply(new Matrix4().makeTranslation(center.negate()))
-        .premultiply(toGroup);
+        .multiply(new Matrix4().makeTranslation(center.negate()));
+      if (piece.listed > 0) this.matrices[i]?.premultiply(this.straighten(at, smooth(piece.listed)));
+      this.matrices[i]?.premultiply(toGroup);
     }
 
     if (this.isGone) return false;

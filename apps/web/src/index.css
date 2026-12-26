@@ -97,4 +97,9 @@ body {
     --tw-prose-quote-borders: var(--line);
     --tw-prose-code: var(--ink);
   }
+  /* They're already written in */
+  .prose.prose-page blockquote p::before,
+  .prose.prose-page blockquote p::after {
+    content: none;
+  }
 }

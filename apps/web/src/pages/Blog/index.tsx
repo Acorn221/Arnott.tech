@@ -8,6 +8,7 @@ export const Blog = () => {
 
   return (
     <TRPCProvider>
+      <h1 className="sr-only">Writing</h1>
       <PostList />
     </TRPCProvider>
   );

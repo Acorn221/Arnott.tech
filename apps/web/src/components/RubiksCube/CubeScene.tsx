@@ -73,6 +73,7 @@ const STUDIO: { position: Vec; scale: [number, number]; intensity: number }[] = 
 
 const MAX_FRAME_SECONDS = 1 / 30;
 const WORLDS_DELAY_MS = 300;
+const RIM = 0.12;
 /** Only here to pass on how far each spring is stretched */
 const stretched = new Mesh();
 
@@ -175,6 +176,7 @@ const getApart = (position: Vec, spread: number) => {
 };
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const darkPage = window.matchMedia("(prefers-color-scheme: dark)");
 const canAnimate = () => !reducedMotion.matches;
 
 /** In development, ?solve gives you your own cube one turn from solved, and ?solved a solved one */
@@ -334,7 +336,7 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
   const invalidate = useThree((state) => state.invalidate);
 
   const surface = use(surfacePixels);
-  const { tile, plastic, core: corePlastic, steel, exposure } = useMemo(() => createMaterials(surface), [surface]);
+  const { tile, plastic, core: corePlastic, steel, exposure, rim } = useMemo(() => createMaterials(surface), [surface]);
   const { pieces, core: coreGeometry } = use(cubeGeometries);
   const geometries = useMemo(() => {
     const tileGeometry = createTileGeometry();
@@ -354,6 +356,17 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
     ];
   }, [pieces]);
   const [screwGeometry, springGeometry] = useMemo(() => [createScrewGeometry(), createSpringGeometry()], []);
+  // Black plastic would disappear into a dark page
+  useEffect(() => {
+    const update = () => {
+      rim.value = darkPage.matches ? RIM : 0;
+      invalidate();
+    };
+    update();
+    darkPage.addEventListener("change", update);
+    return () => darkPage.removeEventListener("change", update);
+  }, [rim, invalidate]);
+
   const controller = useMemo(
     () =>
       new CubeController(SOLVED, camera, () =>
