@@ -37,6 +37,11 @@ const PER_WORLD = 70;
 /** How far light reaches from the cube's middle */
 const REACH = 3;
 
+/** Safari shows colours brighter than their opacity allows differently, so only as see-through as they're dim */
+const OPACITY = `
+    gl_FragColor.rgb = clamp(gl_FragColor.rgb, 0.0, 1.0);
+    gl_FragColor.a = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));`;
+
 const GLOW_VERTEX = `
   varying vec3 vAt;
   varying vec3 vEye;
@@ -120,16 +125,16 @@ const GLOW_FRAGMENT = `
         float shafts = noise(across * 2.6 / (1.0 + height * 0.25) + normal * time * 0.25);
         sum += beam * exp(-height * 2.4) * (0.2 + shafts * shafts * 2.0);
       }
-      light += colors[i] * strength * sum * size * 0.2;
+      light += colors[i] * strength * sum * size * 0.15;
     }
     // Gone before the edge of the canvas
     vec2 edge = min(gl_FragCoord.xy, resolution - gl_FragCoord.xy) / resolution.y;
     light *= smoothstep(0.0, 0.16, min(edge.x, edge.y)) * reveal * reveal * shown * steady;
-    // Adds light without covering up the page behind
-    gl_FragColor = vec4(1.0 - exp(-light), 0.0);
+    gl_FragColor = vec4(1.0 - exp(-light), 1.0);
     #include <colorspace_fragment>
     // Hides the bands between such similar colours
     gl_FragColor.rgb += (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) - 0.5) / 255.0;
+    ${OPACITY}
   }`;
 
 const PARTICLE_VERTEX = `
@@ -169,8 +174,9 @@ const PARTICLE_FRAGMENT = `
   void main() {
     float away = length(gl_PointCoord - 0.5) * 2.0;
     float light = exp(-away * away * 5.0) * 0.55 + smoothstep(0.32, 0.12, away) * 0.9;
-    gl_FragColor = vec4(vTint * light * vFade * smoothstep(1.0, 0.7, away), 0.0);
+    gl_FragColor = vec4(vTint * light * vFade * smoothstep(1.0, 0.7, away), 1.0);
     #include <colorspace_fragment>
+    ${OPACITY}
   }`;
 
 /** Light and small things getting out of the worlds */
