@@ -101,13 +101,14 @@ const GRAIN = "gl_FragColor.rgb += grainNoise(gl_FragCoord.xy) * 0.014 * gl_Frag
 export const createMaterials = (surface: Uint8Array<ArrayBuffer>) => {
   const surfaceMap = { value: createSurfaceTexture(surface) };
 
-  /** Light catching the edges, so black plastic still has an outline on a dark page */
+  /** Light from above catching the edges, so black plastic still has an outline on a dark page */
   const rim = { value: 0 };
   const addRim = (shader: Parameters<typeof inject>[0]) => {
     shader.uniforms.rim = rim;
     inject(shader, "fragmentShader", "emissivemap_fragment", `
       float grazing = 1.0 - saturate(dot(normalize(vViewPosition), normal));
-      totalEmissiveRadiance += rim * pow(grazing, 3.5) * vSurface.r * vec3(0.9, 0.95, 1.0);`);
+      float fromAbove = smoothstep(-0.5, 0.6, normal.y);
+      totalEmissiveRadiance += rim * pow(grazing, 3.5) * fromAbove * occlusion * occlusion;`);
   };
 
   const tile = new MeshPhysicalMaterial({
