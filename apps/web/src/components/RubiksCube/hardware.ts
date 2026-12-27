@@ -50,7 +50,7 @@ const COIL = Array.from({ length: SPRING.coils * 24 + 1 }, (_, i) => {
 /** Morphs to one unit longer, which opens up the coils without thickening the wire */
 export const createSpringGeometry = () => {
   const segments = 360;
-  const sides = 8;
+  const sides = 12;
   const curve = new CatmullRomCurve3(COIL);
   const geometry = new TubeGeometry(curve, segments, SPRING.wire, sides);
   const { count } = geometry.getAttribute("position");

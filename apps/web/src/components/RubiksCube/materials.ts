@@ -229,9 +229,9 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>, studio: Textur
 
   /** The same kind of plastic, moulded in one piece */
   const core = new MeshPhysicalMaterial({
-    color: "#2b2c2f",
-    roughness: 0.4,
-    specularIntensity: 0.8,
+    color: "#121315",
+    roughness: 0.46,
+    specularIntensity: 0.6,
   });
   /** How much of the light the pieces around it let through */
   const exposure = { value: 0 };
@@ -248,7 +248,7 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>, studio: Textur
       float open = clamp(vSurface.r, 0.0, 1.0);
       float occlusion = mix(0.35, 1.0, open) * mix(0.12, 1.0, exposure);
       diffuseColor.rgb *= 0.9 + 0.2 * surfaceDetail.b;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09), scratch * 0.2);`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05), scratch * 0.2);`);
     inject(shader, "fragmentShader", "roughnessmap_fragment", `
       roughnessFactor = clamp(roughnessFactor + surfaceDetail.b * 0.15 + scratch * 0.1, 0.2, 1.0);`);
     inject(shader, "fragmentShader", "normal_fragment_maps", `${ALONG}
@@ -257,8 +257,8 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>, studio: Textur
     inject(shader, "fragmentShader", "dithering_fragment", GRAIN);
   };
 
-  /** Screws and springs: not quite as bright as they were */
-  const steel = new MeshPhysicalMaterial({ envMap: studio, envMapIntensity: 0.6, color: "#a3a5a9", metalness: 1, roughness: 0.34 });
+  /** Screws and springs. Darker than the magnets, so their highlights stand out */
+  const steel = new MeshPhysicalMaterial({ envMap: studio, color: "#8f9196", metalness: 1, roughness: 0.13 });
   steel.onBeforeCompile = (shader) => {
     shader.uniforms.surfaceMap = surfaceMap;
     inject(shader, "vertexShader", "common", VERTEX_COMMON);
@@ -267,12 +267,17 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>, studio: Textur
     inject(shader, "fragmentShader", "color_fragment", `
       ${coverSides(1.7, "0.13")}
       float tarnish = smoothstep(0.35, 0.85, surfaceDetail.b);
-      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72), tarnish);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.85), tarnish);
       diffuseColor.rgb *= 1.0 - surfaceDetail.a * 0.2;`);
     inject(shader, "fragmentShader", "roughnessmap_fragment", `
-      roughnessFactor = clamp(roughnessFactor + tarnish * 0.12 + surfaceDetail.a * 0.1, 0.2, 1.0);`);
+      roughnessFactor = clamp(roughnessFactor + tarnish * 0.06 + surfaceDetail.a * 0.08, 0.08, 1.0);`);
     inject(shader, "fragmentShader", "normal_fragment_maps", `${ALONG}
-      normal = normalize(normal - along * 0.15);`);
+      normal = normalize(normal - along * 0.05);`);
+    // The black pieces around them block most of the room, which leaves a bright line along the top
+    inject(shader, "fragmentShader", "lights_fragment_maps", `
+      vec3 bounced = reflect(-geometryViewDir, geometryNormal);
+      float unblocked = smoothstep(0.1, 0.85, bounced.y * 0.75 + bounced.z * 0.55);
+      radiance *= mix(0.22, 2.6, unblocked);`);
     inject(shader, "fragmentShader", "dithering_fragment", GRAIN);
   };
 
