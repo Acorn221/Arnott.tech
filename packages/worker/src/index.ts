@@ -19,24 +19,20 @@ function createContext(): TRPCContext {
   return {};
 }
 
-const PREVIEW_SECONDS = 60;
+const PREVIEW_HEADERS = { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=60" };
 
 /** The picture for links to the site, with the cube how everyone last left it */
 const getCubePreview = async (request: Request, env: Env, ctx: ExecutionContext) => {
   const url = new URL("/api/preview/cube.jpg", request.url);
   const cached = await caches.default.match(url);
-  if (cached) return cached;
+  // Cloudflare changes how long to keep it for, on what comes out of the cache
+  if (cached) return new Response(cached.body, { headers: PREVIEW_HEADERS });
 
   try {
     const room = env.SIGNALING_ROOM.get(env.SIGNALING_ROOM.idFromName("cube"));
     const state = await room.getSaved();
     if (!isCubeState(state)) throw new Error("No cube has been saved");
-    const response = new Response(createCubePreview(state), {
-      headers: {
-        "Content-Type": "image/jpeg",
-        "Cache-Control": `public, max-age=${PREVIEW_SECONDS}`,
-      },
-    });
+    const response = new Response(createCubePreview(state), { headers: PREVIEW_HEADERS });
     ctx.waitUntil(caches.default.put(url, response.clone()));
     return response;
   } catch (error) {
