@@ -39,6 +39,11 @@ export class SignalingRoom extends DurableObject<Env> {
     });
   }
 
+  /** What peers last saved */
+  getSaved(): string | undefined {
+    return this.saved;
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 

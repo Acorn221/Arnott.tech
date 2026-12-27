@@ -11,6 +11,7 @@ keep_vars = true
 routes = [
   { pattern = "a.rno.tt/api/trpc/*", zone_name = "rno.tt" },
   { pattern = "a.rno.tt/api/signal/*", zone_name = "rno.tt" },
+  { pattern = "a.rno.tt/api/preview/*", zone_name = "rno.tt" },
 ]
 assets = { directory = "apps/web/dist", binding = "ASSETS", not_found_handling = "single-page-application" }
 

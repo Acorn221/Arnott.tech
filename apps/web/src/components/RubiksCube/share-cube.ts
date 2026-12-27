@@ -10,6 +10,8 @@ const SEND_INTERVAL_MS = 33;
 const PEER_WAIT_MS = 2000;
 /** How long to wait for the server before showing a cube anyway */
 const SERVER_WAIT_MS = 400;
+/** How long after a turn to save it, so there isn't one for each */
+const SAVE_DELAY_MS = 2000;
 /** Started without the server, so any other session is better */
 const OFFLINE = Number.MAX_SAFE_INTEGER;
 
@@ -25,6 +27,7 @@ export const shareCube = (controller: CubeController) => {
   let lastView = { clock: 0, by: "" };
   let nextDrag: LayerDrag | null = null;
   let nextView: View | null = null;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let sendTimer: ReturnType<typeof setTimeout> | undefined;
   let waitTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -113,6 +116,8 @@ export const shareCube = (controller: CubeController) => {
   controller.onMove = (move) => {
     nextDrag = null;
     if (log) send({ type: "turn", session: log.sessionId, turn: log.add(move) });
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, SAVE_DELAY_MS);
   };
   controller.onDrag = (drag) => {
     nextDrag = drag;
@@ -136,6 +141,7 @@ export const shareCube = (controller: CubeController) => {
     save();
     window.removeEventListener("pagehide", save);
     document.removeEventListener("visibilitychange", saveIfHidden);
+    clearTimeout(saveTimer);
     clearTimeout(sendTimer);
     clearTimeout(waitTimer);
     clearTimeout(serverTimer);
