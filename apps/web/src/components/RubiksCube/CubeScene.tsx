@@ -74,7 +74,6 @@ const STUDIO: { position: Vec; scale: [number, number]; intensity: number }[] = 
 ];
 
 const MAX_FRAME_SECONDS = 1 / 30;
-const WORLDS_DELAY_MS = 300;
 const RIM = 0.12;
 /** Drawn to the lamps, but not the page */
 const SHADOW_ONLY = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -327,6 +326,7 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
   const members = useRef<number[][]>([]);
   const placedState = useRef("");
   const areWorldsReady = useRef(false);
+  const prepareWorlds = useRef<(() => void) | null>(null);
   const wasOpen = useRef(false);
   const core = useRef<Group>(null);
   const screws = useRef<InstancedMesh>(null);
@@ -398,21 +398,36 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
 
   const worlds = useMemo(createWorlds, []);
   useEffect(() => {
-    // Slow to compile, so let the cube appear first and open them once they're ready
-    let compiled: Promise<unknown> = Promise.resolve();
-    const timer = setTimeout(() => {
-      if (!windows.current) return;
+    let compiled: Promise<unknown> | null = null;
+    // Can take seconds, so only once someone might see them
+    prepareWorlds.current = () => {
+      if (compiled || !windows.current) return;
       compiled = gl.compileAsync(windows.current, camera, scene).then(() => {
         areWorldsReady.current = true;
         invalidate();
       });
-    }, WORLDS_DELAY_MS);
+    };
     return () => {
-      clearTimeout(timer);
+      prepareWorlds.current = null;
       areWorldsReady.current = false;
-      void compiled.finally(() => worlds.dispose());
+      void Promise.resolve(compiled).finally(() => worlds.dispose());
     };
   }, [worlds, gl, camera, scene, invalidate]);
+
+  // Compiled in the background, or the whole page would freeze when they're first drawn
+  const isReady = useRef(false);
+  useEffect(() => {
+    let isCurrent = true;
+    const parts = group.current?.children.filter((child) => child !== windows.current) ?? [];
+    void Promise.all(parts.map((part) => gl.compileAsync(part, camera, scene))).then(() => {
+      if (!isCurrent) return;
+      isReady.current = true;
+      invalidate();
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [gl, camera, scene, invalidate]);
 
   useEffect(() => {
     controller.onSolve = onSolve;
@@ -524,7 +539,8 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
     const isPosing =
       controller.hasState &&
       pose.step(controller, group.current.quaternion, controller.lift, isShown, seconds);
-    group.current.visible = controller.hasState && !pose.isGone;
+    group.current.visible = controller.hasState && isReady.current && !pose.isGone;
+    if (isReady.current && controller.mightOpen) prepareWorlds.current?.();
     group.current.position.copy(pose.kick);
     group.current.position.y += controller.lift;
     core.current?.position.copy(pose.core);

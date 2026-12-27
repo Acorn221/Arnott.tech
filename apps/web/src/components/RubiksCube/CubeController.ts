@@ -171,6 +171,11 @@ export class CubeController {
     );
   }
 
+  /** Whether it could be solved before long, so the worlds had better be ready */
+  get mightOpen() {
+    return this.hasState && (this.ourTurns > 0 || isSolved(this.state));
+  }
+
   get isDragging() {
     return this.drag !== null;
   }

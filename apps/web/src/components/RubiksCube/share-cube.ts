@@ -6,8 +6,10 @@ import type { CubeController } from "./CubeController";
 import { type CubeMessage, decode, encode, type LayerDrag, type View } from "./messages";
 
 const SEND_INTERVAL_MS = 33;
-/** How long to wait for someone already here before using the saved cube */
+/** How long someone already here has to send theirs before the saved cube counts */
 const PEER_WAIT_MS = 2000;
+/** How long to wait for the server before showing a cube anyway */
+const SERVER_WAIT_MS = 400;
 /** Started without the server, so any other session is better */
 const OFFLINE = Number.MAX_SAFE_INTEGER;
 
@@ -86,8 +88,9 @@ export const shareCube = (controller: CubeController) => {
     if (log && !isOffline) return;
     isOffline = false;
     log = new CubeLog(player, isState(saved) ? saved : scramble(), time);
-    if (peers.length === 0) showState();
-    else waitTimer = setTimeout(showState, PEER_WAIT_MS);
+    showState();
+    // Theirs might be newer, so don't save over it yet
+    if (peers.length > 0) waitTimer = setTimeout(() => (waitTimer = undefined), PEER_WAIT_MS);
   };
   transport.onStateChange = (state) => {
     if (state !== "disconnected" || log) return;
@@ -121,6 +124,10 @@ export const shareCube = (controller: CubeController) => {
     sendSoon();
   };
 
+  const serverTimer = setTimeout(() => {
+    if (!log) controller.setState(scramble());
+  }, SERVER_WAIT_MS);
+
   window.addEventListener("pagehide", save);
   document.addEventListener("visibilitychange", saveIfHidden);
   transport.connect().catch(() => undefined);
@@ -131,6 +138,7 @@ export const shareCube = (controller: CubeController) => {
     document.removeEventListener("visibilitychange", saveIfHidden);
     clearTimeout(sendTimer);
     clearTimeout(waitTimer);
+    clearTimeout(serverTimer);
     controller.onMove = null;
     controller.onDrag = null;
     controller.onView = null;
