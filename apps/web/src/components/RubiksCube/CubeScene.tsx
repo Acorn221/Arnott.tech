@@ -198,10 +198,12 @@ const AXES = [
 
 const HOLD_MS = 280;
 const HOLD_MOVE_PX = 8;
+/** Far enough to include pieces that are floating around it, in pieces from the middle */
+const TOUCH_REACH = 3.4;
 
 /**
  * With a mouse, layers turn when dragged, and so does the whole cube from beside it.
- * There's no room beside it on a phone, so two fingers turn the whole cube, or just
+ * There's little room beside it on a phone, so two fingers turn the whole cube, or just
  * one while there are worlds to look at. Layers can still be turned then, after a hold.
  */
 const usePointer = (controller: CubeController, pose: PiecePose) => {
@@ -212,6 +214,11 @@ const usePointer = (controller: CubeController, pose: PiecePose) => {
     let hold: { start: Vector2; timer: ReturnType<typeof setTimeout> } | null = null;
     const toPointer = (e: { clientX: number; clientY: number }) =>
       new Vector2(e.clientX, e.clientY);
+
+    const isTouchable = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
+      const rect = canvas.getBoundingClientRect();
+      return pose.getDistance(clientX - rect.left, clientY - rect.top) < TOUCH_REACH;
+    };
 
     const getMiddle = () => {
       const all = [...pointers.values()];
@@ -253,6 +260,8 @@ const usePointer = (controller: CubeController, pose: PiecePose) => {
       const isTouch = e.pointerType === "touch";
       const isSecond = pointers.size === 1;
       if (isSecond && !isTouch) return;
+      // They're scrolling
+      if (isTouch && !isSecond && !isTouchable(e)) return;
       const pointer = toPointer(e);
       pointers.set(e.pointerId, pointer);
       canvas.setPointerCapture(e.pointerId);
@@ -282,10 +291,9 @@ const usePointer = (controller: CubeController, pose: PiecePose) => {
       mouse = null;
       updateCursor();
     };
-    // Swiping beside the cube still scrolls the page
+    // Or it would scroll the page instead, which still works from anywhere else
     const handleTouchStart = (e: TouchEvent) => {
-      if (controller.isLocked) return;
-      if ([...e.touches].some((touch) => controller.isOver(toPointer(touch)))) e.preventDefault();
+      if (e.cancelable && [...e.touches].some(isTouchable)) e.preventDefault();
     };
 
     canvas.style.touchAction = "pan-y";
@@ -332,7 +340,7 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
   const screws = useRef<InstancedMesh>(null);
   const springs = useRef<InstancedMesh>(null);
   const shadows = useRef<(InstancedMesh | null)[]>([]);
-  const wasNear = useRef(false);
+  const wasWanted = useRef(false);
 
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
@@ -520,9 +528,11 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
   useFrame((_, delta) => {
     if (!group.current) return;
     const seconds = Math.min(delta, MAX_FRAME_SECONDS);
-    if (wasNear.current && !pose.isNear) controller.rest();
-    wasNear.current = pose.isNear;
+    controller.isTogether = pose.mode !== "home" || pose.isWhole;
     const isMoving = controller.step(seconds);
+    pose.isInUse = controller.isInUse;
+    if (wasWanted.current && !pose.isWanted) controller.rest();
+    wasWanted.current = pose.isWanted;
 
     // Lets the last turn click home before opening
     const isOpen =

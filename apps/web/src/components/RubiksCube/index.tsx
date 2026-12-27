@@ -79,9 +79,6 @@ const Framing = ({ pose, mode }: { pose: PiecePose; mode: Mode }) => {
 };
 
 const LET_GO_MS = 900;
-/** Longer if they've just been turning it, as they're probably not done */
-const LET_GO_AFTER_TURNING_MS = 2500;
-const TURNED_RECENTLY_MS = 5000;
 const TAPPED_MS = 6000;
 
 /** Brings the cube together while someone's reaching for it */
@@ -97,7 +94,6 @@ const Reach = ({ pose, mode }: { pose: PiecePose; mode: Mode }) => {
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let isPressed = false;
-    let lastPress = -Infinity;
     const cancel = () => {
       clearTimeout(timer);
       timer = undefined;
@@ -111,19 +107,13 @@ const Reach = ({ pose, mode }: { pose: PiecePose; mode: Mode }) => {
       }, ms);
     };
     const leave = () => {
-      if (!pose.isNear) return;
-      const isBusy = performance.now() - lastPress < TURNED_RECENTLY_MS;
-      letGoAfter(isBusy ? LET_GO_AFTER_TURNING_MS : LET_GO_MS);
+      if (pose.isNear) letGoAfter(LET_GO_MS);
     };
     const track = (e: PointerEvent) => {
-      const { x, y, size } = pose.spot;
       const rect = canvas.getBoundingClientRect();
-      const distance = Math.hypot(e.clientX - rect.left - x, e.clientY - rect.top - y);
-      const isOver = distance < size * REACH * (pose.isNear ? 1.15 : 1);
-      if (e.type === "pointerdown") {
-        isPressed = isOver;
-        lastPress = performance.now();
-      }
+      const distance = pose.getDistance(e.clientX - rect.left, e.clientY - rect.top);
+      const isOver = distance < REACH * (pose.isNear ? 1.15 : 1);
+      if (e.type === "pointerdown") isPressed = isOver;
       if (!isOver) return leave();
       cancel();
       pose.isNear = true;

@@ -576,6 +576,42 @@ describe("PiecePose", () => {
     expect(pose.isWhole).toBe(false);
   });
 
+  it("comes together for someone else's turn, and only then shows it", () => {
+    const { cube, pose, run } = setup("home");
+    run(3);
+    const frames = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        pose.isInUse = cube.isInUse;
+        cube.isTogether = pose.isWhole;
+        cube.step(1 / 60);
+        run(1 / 60);
+      }
+    };
+    cube.play([{ axis: 0, layer: 1, turns: 1 }], "them");
+    frames(0.5);
+    expect(cube.state).toBe(SOLVED);
+    frames(3);
+    expect(pose.isWhole).toBe(true);
+    expect(cube.state).not.toBe(SOLVED);
+    frames(8);
+    expect(cube.isInUse).toBe(false);
+    expect(pose.isWhole).toBe(false);
+  });
+
+  it("stays together while someone else holds a layer or turns the whole cube", () => {
+    const { cube } = setup("home");
+    expect(cube.isInUse).toBe(false);
+    cube.follow({ axis: 0, layer: 1, angle: 0.3 }, "them");
+    for (let i = 0; i < 600; i++) cube.step(1 / 60);
+    expect(cube.isInUse).toBe(true);
+    cube.unfollow("them");
+    for (let i = 0; i < 600; i++) cube.step(1 / 60);
+    expect(cube.isInUse).toBe(false);
+    cube.setView([0, 1, 0, 0]);
+    cube.step(1 / 60);
+    expect(cube.isInUse).toBe(true);
+  });
+
   it("waits for the worlds to close before moving any pieces", () => {
       const { cube, pose, run } = setup("home");
       pose.isNear = true;

@@ -62,6 +62,8 @@ export class PiecePose {
   mode: Mode = "home";
   /** Someone's reaching for it, so it should come together */
   isNear = false;
+  /** Someone's moving it, maybe on another computer */
+  isInUse = false;
   canAnimate = true;
   spot: Spot = { x: 0, y: 0, size: 100 };
   page = { width: 1, height: 1 };
@@ -81,6 +83,11 @@ export class PiecePose {
   private pieces = CUBIES.map(createPiece);
   /** Null for pieces that are where they belong */
   private matrices: (Matrix4 | null)[] = CUBIES.map(() => new Matrix4());
+
+  /** How far a point on the page is from the middle of the cube, in pieces */
+  getDistance(x: number, y: number) {
+    return Math.hypot(x - this.spot.x, y - this.spot.y) / this.spot.size;
+  }
 
   /** Every piece is where it belongs, so layers can turn */
   get isWhole() {
@@ -110,8 +117,12 @@ export class PiecePose {
     for (const piece of this.pieces) Object.assign(piece, { away: 0, isHome: true });
   }
 
+  get isWanted() {
+    return this.isNear || this.isInUse;
+  }
+
   get canOpenWorlds() {
-    return this.mode !== "away" && this.isNear && this.isWhole;
+    return this.mode !== "away" && this.isWanted && this.isWhole;
   }
 
   /** How to move a piece from where it belongs */
@@ -136,7 +147,7 @@ export class PiecePose {
   }
 
   private stepProgress(seconds: number) {
-    const goal = this.mode === "home" && !this.isNear ? 1 : 0;
+    const goal = this.mode === "home" && !this.isWanted ? 1 : 0;
     // Comes apart the other way each time
     if (goal === 1 && this.progress === 0) this.changeStyle();
     if (!this.canAnimate) this.progress = goal;

@@ -97,6 +97,9 @@ export const MIN_SOLVE_TURNS = 15;
 
 const axisVector = (axis: Axis) => new Vector3().setComponent(axis, 1);
 
+/** Stays together this long after it was last moved, so it doesn't come apart between turns */
+const IN_USE_SECONDS = 5;
+
 export class CubeController {
   readonly orientation = new Quaternion();
   /** Small counter-twist of the whole cube, which makes the layers feel heavy */
@@ -126,6 +129,9 @@ export class CubeController {
       ],
     }),
   );
+  /** Whether its pieces are in place, as layers can't be seen turning until then */
+  isTogether = true;
+  private restTime = Infinity;
   private isHovered = false;
   private wasLocked = false;
 
@@ -178,6 +184,23 @@ export class CubeController {
 
   get isDragging() {
     return this.drag !== null;
+  }
+
+  /** Whether anyone's moving it, here or elsewhere, or only just stopped */
+  get isInUse() {
+    return this.isMoving || this.restTime < IN_USE_SECONDS;
+  }
+
+  private get isMoving() {
+    return (
+      this.drag !== null ||
+      this.isOurSpin ||
+      this.targetView !== null ||
+      this.remote !== null ||
+      this.turning !== null ||
+      this.queue.length > 0 ||
+      this.solvedTime !== null
+    );
   }
 
   spin(x: number, y: number) {
@@ -391,7 +414,8 @@ export class CubeController {
 
   /** Advance the animation, returns whether there's more to come */
   step(seconds: number): boolean {
-    const isFree = this.drag?.type !== "turn" && this.solvedTime === null;
+    this.restTime = this.isMoving ? 0 : this.restTime + seconds;
+    const isFree = this.drag?.type !== "turn" && this.solvedTime === null && this.isTogether;
     if (isFree && !this.turning && this.queue.length > 0) this.playNext();
 
     this.isFollowing = isFree && this.canFollow();
@@ -426,6 +450,7 @@ export class CubeController {
     return (
       (this.isVisible && this.isIdle && !this.isHovered) ||
       this.idleStrength > 0 ||
+      this.restTime < IN_USE_SECONDS ||
       this.solvedTime !== null ||
       (this.targetView !== null && !this.drag) ||
       this.turning !== null ||
