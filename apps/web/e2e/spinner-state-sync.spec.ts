@@ -379,11 +379,15 @@ test.describe("Spinner State Sync - Edge Cases", () => {
         expect(Math.abs(state1.rotation - state2.rotation)).toBeLessThan(ROTATION_TOLERANCE);
       }
 
-      // Final check - both should have low velocity
+      // They should slow down together, and end up facing the same way
+      for (const page of [page1, page2]) {
+        await expect
+          .poll(async () => Math.abs((await getSpinnerState(page)).velocity), { timeout: 30000 })
+          .toBeLessThan(1);
+      }
       const final1 = await getSpinnerState(page1);
       const final2 = await getSpinnerState(page2);
-      expect(Math.abs(final1.velocity)).toBeLessThan(1.0);
-      expect(Math.abs(final2.velocity)).toBeLessThan(1.0);
+      expect(Math.abs(final1.rotation - final2.rotation)).toBeLessThan(ROTATION_TOLERANCE);
     } finally {
       await context.close();
     }

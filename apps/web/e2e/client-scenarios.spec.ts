@@ -381,7 +381,7 @@ test.describe("Rapid Join/Leave", () => {
     const mainCtx = await mainBrowser.newContext({ baseURL: "http://localhost:3000" });
     const mainPage = await mainCtx.newPage();
 
-    await mainPage.goto("/");
+    await mainPage.goto("/spinner");
     await waitForConnected(mainPage);
 
     try {
@@ -391,7 +391,7 @@ test.describe("Rapid Join/Leave", () => {
         const tempCtx = await tempBrowser.newContext({ baseURL: "http://localhost:3000" });
         const tempPage = await tempCtx.newPage();
 
-        await tempPage.goto("/");
+        await tempPage.goto("/spinner");
         await waitForConnected(tempPage, 10000);
 
         // Stay briefly
