@@ -2,37 +2,56 @@ import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from "three";
 
 import { CUBIES, type Vec } from "./cube";
 import { MAGNET, type PieceMesh, PIECES } from "./piece-mesh";
+import type { MeshRequest } from "./piece-mesh.worker";
 
-interface CubeGeometries {
-  /** In the order of PIECES */
-  pieces: BufferGeometry[];
-  core: BufferGeometry;
+interface Shape {
+  geometry: BufferGeometry;
+  /** Simpler, as shadows are too soft to tell */
+  shadow: BufferGeometry;
 }
 
-/** Shaping these is slow enough to stutter, so it happens in a worker */
-export const cubeGeometries = new Promise<CubeGeometries>((resolve, reject) => {
-  const worker = new Worker(new URL("./piece-mesh.worker.ts", import.meta.url), {
-    type: "module",
-  });
-  const isPhone = window.matchMedia("(pointer: coarse)").matches;
-  worker.postMessage(isPhone ? 0.031 : 0.019);
-  worker.onerror = () => {
-    reject(new Error("Failed to shape the cube's pieces"));
-    worker.terminate();
-  };
-  worker.onmessage = ({ data }: MessageEvent<PieceMesh[]>) => {
-    const geometries = data.map(({ positions, normals, surface, triangles }) => {
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new BufferAttribute(positions, 3));
-      geometry.setAttribute("normal", new BufferAttribute(normals, 3));
-      geometry.setAttribute("surface", new BufferAttribute(surface, 2));
-      geometry.setIndex(new BufferAttribute(triangles, 1));
-      return geometry;
+interface CubeShapes {
+  /** In the order of PIECES */
+  pieces: Shape[];
+  core: Shape;
+}
+
+/** Sizes of detail. Phones only need the simpler one for everything */
+const CELL = 0.019;
+const SIMPLE_CELL = 0.031;
+
+const createGeometry = ({ positions, normals, surface, triangles }: PieceMesh) => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new BufferAttribute(normals, 3));
+  geometry.setAttribute("surface", new BufferAttribute(surface, 2));
+  geometry.setIndex(new BufferAttribute(triangles, 1));
+  return geometry;
+};
+
+/** Slow enough to stutter, so each one's shaped in its own worker */
+const createShape = (shape: number) =>
+  new Promise<Shape>((resolve, reject) => {
+    const worker = new Worker(new URL("./piece-mesh.worker.ts", import.meta.url), {
+      type: "module",
     });
-    resolve({ pieces: geometries.slice(0, PIECES.length), core: geometries[PIECES.length] });
-    worker.terminate();
-  };
-});
+    const isPhone = window.matchMedia("(pointer: coarse)").matches;
+    worker.postMessage({ shape, cells: isPhone ? [SIMPLE_CELL] : [CELL, SIMPLE_CELL] } satisfies MeshRequest);
+    worker.onerror = () => {
+      reject(new Error("Failed to shape the cube's pieces"));
+      worker.terminate();
+    };
+    worker.onmessage = ({ data }: MessageEvent<PieceMesh[]>) => {
+      const [geometry, shadow = geometry] = data.map(createGeometry);
+      resolve({ geometry, shadow });
+      worker.terminate();
+    };
+  });
+
+export const cubeShapes: Promise<CubeShapes> = Promise.all([
+  Promise.all(PIECES.map((_, i) => createShape(i))),
+  createShape(PIECES.length),
+]).then(([pieces, core]) => ({ pieces, core }));
 
 const ROTATIONS = [0, 1, 2, 3].flatMap((x) =>
   [0, 1, 2, 3].flatMap((y) =>

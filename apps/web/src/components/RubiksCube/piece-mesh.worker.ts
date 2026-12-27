@@ -1,5 +1,12 @@
 import { createCoreMesh, createPieceMesh, PIECES } from "./piece-mesh";
 
-self.onmessage = ({ data: cell }: MessageEvent<number>) => {
-  self.postMessage([...PIECES.map((piece) => createPieceMesh(piece, cell)), createCoreMesh(cell)]);
+export interface MeshRequest {
+  /** Which of PIECES, or the core if it's none of them */
+  shape: number;
+  cells: number[];
+}
+
+self.onmessage = ({ data: { shape, cells } }: MessageEvent<MeshRequest>) => {
+  const piece = PIECES.at(shape);
+  self.postMessage(cells.map((cell) => (piece ? createPieceMesh(piece, cell) : createCoreMesh(cell))));
 };

@@ -1,6 +1,6 @@
 import { Environment, Lightformer } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { use, useEffect, useMemo, useRef } from "react";
+import { use, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
   type BufferGeometry,
   Color,
@@ -10,6 +10,7 @@ import {
   type InstancedMesh,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   Quaternion,
   Vector2,
   Vector3,
@@ -30,7 +31,7 @@ import {
 import { createMaterials, surfacePixels } from "./materials";
 import { MAGNET } from "./piece-mesh";
 import type { PiecePose } from "./piece-pose";
-import { cubeGeometries, MAGNETS, type Part, PIECE_PARTS } from "./pieces";
+import { cubeShapes, MAGNETS, type Part, PIECE_PARTS } from "./pieces";
 import { shareCube } from "./share-cube";
 import { createStudio } from "./studio";
 import { createWorlds, WINDOWS_PER_WORLD } from "./worlds";
@@ -75,6 +76,8 @@ const STUDIO: { position: Vec; scale: [number, number]; intensity: number }[] = 
 const MAX_FRAME_SECONDS = 1 / 30;
 const WORLDS_DELAY_MS = 300;
 const RIM = 0.12;
+/** Drawn to the lamps, but not the page */
+const SHADOW_ONLY = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 /** Only here to pass on how far each spring is stretched */
 const stretched = new Mesh();
 
@@ -328,6 +331,7 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
   const core = useRef<Group>(null);
   const screws = useRef<InstancedMesh>(null);
   const springs = useRef<InstancedMesh>(null);
+  const shadows = useRef<(InstancedMesh | null)[]>([]);
   const wasNear = useRef(false);
 
   const camera = useThree((state) => state.camera);
@@ -343,11 +347,11 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
     () => createMaterials(surface, studio.texture),
     [surface, studio],
   );
-  const { pieces, core: coreGeometry } = use(cubeGeometries);
+  const { pieces, core: coreShape } = use(cubeShapes);
   const geometries = useMemo(() => {
     const tileGeometry = createTileGeometry();
     addWear(tileGeometry, TILES.length, 4);
-    for (const [i, geometry] of pieces.entries()) {
+    for (const [i, { geometry }] of pieces.entries()) {
       const { length } = PIECE_PARTS[i];
       addWear(geometry, length, 6 + i);
       geometry.setAttribute(
@@ -358,12 +362,19 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
     const magnetGeometry = createMagnetGeometry(MAGNET.radius);
     addWear(magnetGeometry, MAGNETS.length, 5);
     return [
-      ...pieces,
+      ...pieces.map(({ geometry }) => geometry),
       magnetGeometry,
       tileGeometry,
     ];
   }, [pieces]);
   const [screwGeometry, springGeometry] = useMemo(() => [createScrewGeometry(), createSpringGeometry()], []);
+  // They're always in the same places as what they're the shadows of
+  useLayoutEffect(() => {
+    for (const [i, shadow] of shadows.current.entries()) {
+      const mesh = meshes.current[i];
+      if (shadow && mesh) shadow.instanceMatrix = mesh.instanceMatrix;
+    }
+  }, [pieces]);
   // Black plastic would disappear into a dark page
   useEffect(() => {
     const update = () => {
@@ -580,6 +591,8 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
     // The windows cover everything, so anything still showing would stick out from behind them
     for (const [i, mesh] of meshes.current.entries()) {
       if (mesh) mesh.visible = !isCovered || (i !== TILE_MESH && (controller.turning !== null || !pose.isWhole));
+      const shadow = shadows.current[i];
+      if (shadow && mesh) shadow.visible = mesh.visible;
     }
     if (windows.current) windows.current.visible = isShown;
     if (isShown) {
@@ -635,8 +648,18 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
               meshes.current[i] = mesh;
             }}
             args={[geometries[i], [plastic, plastic, plastic, nickel, tile][i], parts.length]}
-            castShadow
             receiveShadow
+            frustumCulled={false}
+          />
+        ))}
+        {pieces.map(({ shadow }, i) => (
+          <instancedMesh
+            key={i}
+            ref={(mesh) => {
+              shadows.current[i] = mesh;
+            }}
+            args={[shadow, SHADOW_ONLY, PIECE_PARTS[i].length]}
+            castShadow
             frustumCulled={false}
           />
         ))}
@@ -661,11 +684,11 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
         />
         <group ref={core}>
           <instancedMesh
-            args={[coreGeometry, corePlastic, 1]}
-            castShadow
+            args={[coreShape.geometry, corePlastic, 1]}
             receiveShadow
             frustumCulled={false}
           />
+          <instancedMesh args={[coreShape.shadow, SHADOW_ONLY, 1]} castShadow frustumCulled={false} />
           <instancedMesh
             ref={springs}
             args={[springGeometry, steel, CENTERS.length]}
