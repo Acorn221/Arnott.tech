@@ -1,19 +1,16 @@
-import { SignalingTransport } from "@/lib/sync/transports/signaling";
+import { type SavedState, SignalingTransport } from "@/lib/sync/transports/signaling";
 
-import { isState, scramble, SOLVED } from "./cube";
+import { scramble, SOLVED } from "./cube";
 import { CubeLog, isAfter } from "./cube-log";
 import type { CubeController } from "./CubeController";
 import { type CubeMessage, decode, encode, type LayerDrag, type View } from "./messages";
+import { isState } from "./twist";
 
 const SEND_INTERVAL_MS = 33;
-/** How long someone already here has to send theirs before the saved cube counts */
-const PEER_WAIT_MS = 2000;
 /** How long to wait for the server before showing a cube anyway */
 const SERVER_WAIT_MS = 400;
-/** How long after a turn to save it, so there isn't one for each */
+/** How often to save turns, so there isn't one for each */
 const SAVE_DELAY_MS = 2000;
-/** Started without the server, so any other session is better */
-const OFFLINE = Number.MAX_SAFE_INTEGER;
 
 /**
  * Share the cube with everyone else on the page, directly between browsers.
@@ -29,15 +26,11 @@ export const shareCube = (controller: CubeController) => {
   let nextView: View | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let sendTimer: ReturnType<typeof setTimeout> | undefined;
-  let waitTimer: ReturnType<typeof setTimeout> | undefined;
 
   const send = (message: CubeMessage) => transport.broadcast(encode(message));
 
   const showState = () => {
-    if (!log) return;
-    clearTimeout(waitTimer);
-    waitTimer = undefined;
-    controller.setState(log.state);
+    if (log) controller.setState(log.state);
   };
 
   const flush = () => {
@@ -55,7 +48,9 @@ export const shareCube = (controller: CubeController) => {
   };
 
   const save = () => {
-    if (log && !waitTimer) transport.save(log.state);
+    saveTimer = undefined;
+    // The server ignores this if it already has something newer
+    if (log && !isOffline) transport.save(log.state, log.latest);
   };
   const saveIfHidden = () => {
     if (document.visibilityState === "hidden") save();
@@ -63,12 +58,15 @@ export const shareCube = (controller: CubeController) => {
 
   const receive = (peer: string, message: CubeMessage) => {
     switch (message.type) {
-      case "snapshot":
-        log?.merge(message.snapshot);
+      case "snapshot": {
+        const { folded, turns } = message.snapshot;
+        if (!log || ![folded, ...turns].every(({ clock }) => log?.isPlausible(clock))) break;
+        log.merge(message.snapshot);
         showState();
         break;
+      }
       case "turn":
-        if (log?.sessionId === message.session) {
+        if (log?.sessionId === message.session && log.isPlausible(message.turn.clock)) {
           controller.play(log.receive(message.turn), peer);
         }
         break;
@@ -79,7 +77,8 @@ export const shareCube = (controller: CubeController) => {
         controller.unfollow(peer);
         break;
       case "view":
-        log?.observe(message.clock);
+        if (!log?.isPlausible(message.clock)) break;
+        log.observe(message.clock);
         if (controller.isOrbiting || !isAfter(message, lastView)) break;
         lastView = { clock: message.clock, by: message.by };
         controller.setView(message.view);
@@ -87,19 +86,29 @@ export const shareCube = (controller: CubeController) => {
     }
   };
 
-  transport.onWelcome = ({ saved, time, peers }) => {
-    if (log && !isOffline) return;
-    isOffline = false;
-    log = new CubeLog(player, isState(saved) ? saved : scramble(), time);
+  /** Our own turns stay, on top of whatever's been saved since */
+  const receiveSaved = ({ saved, savedOrder }: SavedState) => {
+    if (!isState(saved)) return;
+    log?.mergeState(saved, savedOrder ?? { clock: 0, by: "" });
     showState();
-    // Theirs might be newer, so don't save over it yet
-    if (peers.length > 0) waitTimer = setTimeout(() => (waitTimer = undefined), PEER_WAIT_MS);
   };
+
+  transport.onWelcome = ({ saved, savedOrder }) => {
+    if (!log || isOffline) {
+      log = new CubeLog(player, isState(saved) ? saved : scramble(), isState(saved) ? savedOrder : undefined);
+      isOffline = false;
+      showState();
+    } else {
+      receiveSaved({ saved, savedOrder });
+    }
+    save();
+  };
+  transport.onSaved = receiveSaved;
   transport.onStateChange = (state) => {
     if (state !== "disconnected" || log) return;
     isOffline = true;
     // Solved in development, to show the worlds inside without running the server
-    log = new CubeLog(player, import.meta.env.DEV ? SOLVED : scramble(), OFFLINE);
+    log = new CubeLog(player, import.meta.env.DEV ? SOLVED : scramble());
     showState();
   };
   transport.onPeerReachable = (peer) => {
@@ -116,8 +125,7 @@ export const shareCube = (controller: CubeController) => {
   controller.onMove = (move) => {
     nextDrag = null;
     if (log) send({ type: "turn", session: log.sessionId, turn: log.add(move) });
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(save, SAVE_DELAY_MS);
+    saveTimer ??= setTimeout(save, SAVE_DELAY_MS);
   };
   controller.onDrag = (drag) => {
     nextDrag = drag;
@@ -143,7 +151,6 @@ export const shareCube = (controller: CubeController) => {
     document.removeEventListener("visibilitychange", saveIfHidden);
     clearTimeout(saveTimer);
     clearTimeout(sendTimer);
-    clearTimeout(waitTimer);
     clearTimeout(serverTimer);
     controller.onMove = null;
     controller.onDrag = null;

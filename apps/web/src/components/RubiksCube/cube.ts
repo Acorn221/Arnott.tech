@@ -38,8 +38,6 @@ export const STICKERS: Sticker[] = FACES.flatMap(({ normal }) =>
 /** One letter per sticker, in the order of STICKERS */
 export const SOLVED = FACES.map(({ color }) => color.repeat(9)).join("");
 
-const SORTED = [...SOLVED].sort().join("");
-
 export const rotate = ([x, y, z]: Vec, axis: Axis, turns: number): Vec => {
   if (turns === 0) return [x, y, z];
   const next: Vec[] = [
@@ -73,10 +71,6 @@ export const applyMove = (state: string, { axis, layer, turns }: Move) => {
   });
   return next.join("");
 };
-
-/** Whether something could be a cube, with the right number of each sticker */
-export const isState = (value: unknown): value is string =>
-  typeof value === "string" && [...value].sort().join("") === SORTED;
 
 /** Each face is one colour, whichever way up the cube is */
 export const isSolved = (state: string) => /^(?:(.)\1{8}){6}$/.test(state);

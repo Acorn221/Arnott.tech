@@ -305,6 +305,38 @@ describe("BroadcastTransport", () => {
   });
 
   describe("inter-tab communication", () => {
+    it("only forgets a quiet tab if it doesn't answer", async () => {
+      vi.useFakeTimers();
+      const onPeerUnreachable = vi.fn();
+      transport.onPeerUnreachable = onPeerUnreachable;
+      await transport.connect();
+      const other = new MockBroadcastChannel("sync-spinner");
+      const say = (type: string) => other.postMessage({ type, sourceTabId: "tab-other", timestamp: 0 });
+      let isAlive = true;
+      other.onmessage = ({ data }) => {
+        if (isAlive && (data as { type: string }).type === "ping") say("presence");
+      };
+      say("presence");
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(onPeerUnreachable).not.toHaveBeenCalled();
+      isAlive = false;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(onPeerUnreachable).toHaveBeenCalledExactlyOnceWith("tab-other");
+      vi.useRealTimers();
+    });
+
+    it("notices when another tab closes", async () => {
+      const other = new BroadcastTransport();
+      const onPeerUnreachable = vi.fn();
+      transport.onPeerUnreachable = onPeerUnreachable;
+      await transport.connect();
+      await other.connect();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await other.disconnect();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(onPeerUnreachable).toHaveBeenCalledExactlyOnceWith(other.getLocalId());
+    });
+
     it("allows two transports to communicate", async () => {
       const transport1 = new BroadcastTransport();
       const transport2 = new BroadcastTransport();

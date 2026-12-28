@@ -17,6 +17,7 @@ import { placeSpring, SPRING } from "../hardware";
 import { decode, encode, type View } from "../messages";
 import { createCoreMesh, createDistance, createPieceMesh, getCoreDistance, PIECES } from "../piece-mesh";
 import { type Mode, PiecePose } from "../piece-pose";
+import { getTwist, isState, twistCorner, untwist } from "../twist";
 import { getHome } from "../worlds";
 
 const run = (state: string, moves: Move[]) => moves.reduce(applyMove, state);
@@ -77,12 +78,12 @@ describe("sharing", () => {
       { type: "turn", session: "s", turn: { ...turn, clock: "1" } },
       { type: "drag", drag: { axis: 1, layer: 1, angle: "1" } },
       { type: "view", clock: 1, by: "a", view: [0, 0, 1] },
-      { type: "snapshot", snapshot: { ...new CubeLog("a", SOLVED, 1).getSnapshot(), base: "R" } },
+      { type: "snapshot", snapshot: { ...new CubeLog("a", SOLVED).getSnapshot(), base: "R" } },
     ];
     for (const message of bad) expect(decode(encode(message as never))).toBeNull();
     const good = { type: "turn" as const, session: "s", turn };
     expect(decode(encode(good))).toEqual(good);
-    const snapshot = { type: "snapshot" as const, snapshot: new CubeLog("a", SOLVED, 1).getSnapshot() };
+    const snapshot = { type: "snapshot" as const, snapshot: new CubeLog("a", SOLVED).getSnapshot() };
     expect(decode(encode(snapshot))).toEqual(snapshot);
   });
 
@@ -96,9 +97,9 @@ describe("sharing", () => {
     let replayed = 0;
     for (let round = 0; round < 25; round++) {
       const start = scramble();
-      const first = new CubeLog("a", start, 1);
+      const first = new CubeLog("a", start);
       const join = (id: string) => {
-        const log = new CubeLog(id, scramble(), 2);
+        const log = new CubeLog(id, start);
         log.merge(structuredClone(first.getSnapshot()));
         return log;
       };
@@ -149,15 +150,109 @@ describe("sharing", () => {
   });
 
   it("catches up after losing touch, even once old turns are folded away", () => {
-    const a = new CubeLog("a", scramble(), 1);
-    const b = new CubeLog("b", scramble(), 2);
-    b.merge(structuredClone(a.getSnapshot()));
+    const start = scramble();
+    const a = new CubeLog("a", start);
+    const b = new CubeLog("b", start);
     for (let i = 0; i < 900; i++) a.add(i % 2 ? R : U);
     b.add(U);
     b.merge(structuredClone(a.getSnapshot()));
     a.merge(structuredClone(b.getSnapshot()));
     expect(a.getSnapshot().turns.length).toBeLessThanOrEqual(400);
     expect(b.state).toBe(a.state);
+  });
+
+  const makeTurns = (log: CubeLog, count: number) => {
+    for (let i = 0; i < count; i++) log.add([R, U, inverse(R)][i % 3]);
+  };
+  const meet = (a: CubeLog, b: CubeLog) => {
+    const [ours, theirs] = [structuredClone(a.getSnapshot()), structuredClone(b.getSnapshot())];
+    a.merge(theirs);
+    b.merge(ours);
+  };
+
+  it("ends up the same after any split, whoever made more turns", () => {
+    for (const shared of [0, 199, 350, 399]) {
+      for (const [ours, theirs] of [[210, 2], [240, 30], [2, 210], [401, 399], [5, 0]]) {
+        const start = scramble();
+        const a = new CubeLog("a", start);
+        makeTurns(a, shared);
+        const b = new CubeLog("b", start);
+        b.merge(structuredClone(a.getSnapshot()));
+        makeTurns(a, ours);
+        makeTurns(b, theirs);
+        meet(a, b);
+        expect(b.state).toBe(a.state);
+        expect(b.getSnapshot()).toEqual(a.getSnapshot());
+      }
+    }
+  });
+
+  it("doesn't let a tab that was offline undo what everyone did since", () => {
+    const a = new CubeLog("a", scramble());
+    makeTurns(a, 10);
+    const b = new CubeLog("b", a.state, a.latest);
+    makeTurns(b, 30);
+    const { state } = b;
+    // It hears from the server first, then from the others
+    a.mergeState(b.state, b.latest);
+    expect(a.state).toBe(state);
+    meet(a, b);
+    expect([a.state, b.state]).toEqual([state, state]);
+  });
+
+  it("keeps a turn made before connecting to anyone", () => {
+    const saved = scramble();
+    const a = new CubeLog("a", saved, { clock: 5, by: "z" });
+    makeTurns(a, 3);
+    const b = new CubeLog("b", saved, { clock: 5, by: "z" });
+    b.add(U);
+    meet(a, b);
+    expect(a.state).toBe(b.state);
+    expect(a.getSnapshot().turns).toHaveLength(4);
+  });
+
+  it("won't let anyone use up the clock", () => {
+    const log = new CubeLog("a", SOLVED);
+    expect(log.isPlausible(1000)).toBe(true);
+    expect(log.isPlausible(Number.MAX_SAFE_INTEGER)).toBe(false);
+  });
+});
+
+describe("twisted corners", () => {
+  it("can be told apart from cubes that can be solved, whichever layers turned", () => {
+    for (let i = 0; i < 30; i++) {
+      const middles = ([0, 1, 2] as const).map((axis): Move => ({ axis, layer: 0, turns: i % 4 }));
+      const state = run(scramble(), middles);
+      expect(getTwist(state)).toBe(0);
+      const corner = i % 8;
+      const twists = [1, 2].map((by) => getTwist(twistCorner(state, corner, by)));
+      expect(twists.sort()).toEqual([1, 2]);
+    }
+  });
+
+  it("stay twisted however it's turned, and can be twisted back", () => {
+    for (let corner = 0; corner < 8; corner++) {
+      const twisted = twistCorner(SOLVED, corner, 1);
+      expect(isState(twisted)).toBe(true);
+      expect(getTwist(run(twisted, [R, U, { axis: 2, layer: 0, turns: 1 }]))).toBe(getTwist(twisted));
+      expect(untwist(twisted)).toBe(SOLVED);
+      expect(getTwist(untwist(run(twisted, [R, U, R])))).toBe(0);
+    }
+  });
+
+  it("are as far as it goes, not cubes you'd have to take apart", () => {
+    const swap = (a: number, b: number) => {
+      const next = [...SOLVED];
+      [next[a], next[b]] = [next[b], next[a]];
+      return next.join("");
+    };
+    const at = (position: Vec, normal: Vec) =>
+      STICKERS.findIndex((s) => String([s.position, s.normal]) === String([position, normal]));
+    const flippedEdge = swap(at([1, 1, 0], [1, 0, 0]), at([1, 1, 0], [0, 1, 0]));
+    const swappedStickers = swap(at([1, 1, 1], [1, 0, 0]), at([-1, 1, 1], [-1, 0, 0]));
+    for (const state of [flippedEdge, swappedStickers, "R", null, undefined, 4]) {
+      expect(isState(state)).toBe(false);
+    }
   });
 });
 

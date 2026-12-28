@@ -464,6 +464,30 @@ describe("SyncCoordinator", () => {
     });
   });
 
+  describe("leaving while still connecting", () => {
+    it("leaves nothing open, however quickly", async () => {
+      for (const delay of [0, 60, 120, 200]) {
+        void coordinator.connect();
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        await coordinator.disconnect();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        expect(MockBroadcastChannel.instances).toHaveLength(0);
+        expect(coordinator.hasSignalingConnection()).toBe(false);
+        expect(coordinator.state).toBe("disconnected");
+      }
+    });
+
+    it("can connect again straight away", async () => {
+      void coordinator.connect();
+      void coordinator.disconnect();
+      await coordinator.connect();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(coordinator.state).toBe("connected");
+      expect(coordinator.isLeader).toBe(true);
+      expect(MockBroadcastChannel.instances).toHaveLength(2);
+    });
+  });
+
   describe("integration: two coordinators", () => {
     it("coordinators can exchange messages", async () => {
       const coord1 = new SyncCoordinator();

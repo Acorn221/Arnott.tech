@@ -7,6 +7,7 @@
 
 import { createLogger } from "@arnott/logger";
 
+import { setServerTime } from "../clock";
 import {
   RECONNECT_BACKOFF_MULTIPLIER,
   RECONNECT_INITIAL_DELAY_MS,
@@ -53,13 +54,18 @@ interface PeerConnection {
   timeout: number | null;
 }
 
+/** What peers last saved in this room */
+export interface SavedState {
+  saved?: string;
+  /** The last turn it has */
+  savedOrder?: { clock: number; by: string };
+}
+
 /** Signaling messages from server */
-interface WelcomeMessage {
+interface WelcomeMessage extends SavedState {
   type: "welcome";
   peerId: string;
   peers: string[];
-  /** What the last person to leave this room saved */
-  saved?: string;
   time: number;
   iceServers?: RTCIceServer[];
 }
@@ -76,12 +82,16 @@ interface SignalMessage {
   candidate?: RTCIceCandidateInit;
 }
 
-type ServerMessage = WelcomeMessage | PeerEventMessage | SignalMessage;
+interface SavedMessage extends SavedState {
+  type: "saved";
+}
+
+type ServerMessage = WelcomeMessage | SavedMessage | PeerEventMessage | SignalMessage;
 
 export interface SignalingTransportOptions {
   /** Room to join (default: SYNC_ROOM_ID) */
   roomId?: string;
-  /** Max reconnect attempts (default: 5) */
+  /** Max reconnect attempts (default: never gives up) */
   maxReconnectAttempts?: number;
   /** Reconnect backoff config */
   reconnectBackoff?: {
@@ -102,6 +112,7 @@ export class SignalingTransport implements ITransport {
   private _state: TransportState = "disconnected";
   private intentionalDisconnect = false;
   private isConnecting = false;
+  private connectingSince = 0;
   private reconnectAttempt = 0;
   private reconnectTimeout: number | null = null;
   private autoReconnect = true;
@@ -115,11 +126,13 @@ export class SignalingTransport implements ITransport {
   onStateChange: ((state: TransportState) => void) | null = null;
   /** Joined the room, before connecting to anyone in it */
   onWelcome: ((welcome: WelcomeMessage) => void) | null = null;
+  /** The server has something newer than we do */
+  onSaved: ((saved: SavedState) => void) | null = null;
 
   constructor(options: SignalingTransportOptions = {}) {
     this.options = {
       roomId: options.roomId ?? SYNC_ROOM_ID,
-      maxReconnectAttempts: options.maxReconnectAttempts ?? 5,
+      maxReconnectAttempts: options.maxReconnectAttempts ?? Infinity,
       reconnectBackoff: options.reconnectBackoff ?? DEFAULT_RECONNECT_BACKOFF,
     };
   }
@@ -149,7 +162,9 @@ export class SignalingTransport implements ITransport {
     this.signalingUrl = signalingUrl ?? null;
 
     try {
-      await this.cleanup();
+      this.cleanup();
+      window.addEventListener("online", this.handleOnline);
+      document.addEventListener("visibilitychange", this.handleVisible);
       this.setState("connecting");
       await this.connectWebSocket();
     } finally {
@@ -159,6 +174,8 @@ export class SignalingTransport implements ITransport {
 
   private async connectWebSocket(): Promise<void> {
     const wsBase = getWsUrl(this.signalingUrl ?? undefined);
+
+    this.connectingSince = Date.now();
 
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(
@@ -172,10 +189,13 @@ export class SignalingTransport implements ITransport {
       };
 
       ws.onmessage = async (event) => {
+        if (this.ws !== ws) return;
         await this.handleWebSocketMessage(event, resolve);
       };
 
       ws.onclose = () => {
+        // Does nothing if it had connected
+        reject(new Error("WebSocket closed before connecting"));
         if (this.ws !== ws) return;
 
         this.ws = null;
@@ -218,10 +238,13 @@ export class SignalingTransport implements ITransport {
       this.myPeerId = peerId;
       this.iceServers = iceServers ?? DEFAULT_ICE_SERVERS;
       this.reconnectAttempt = 0;
+      setServerTime(msg.time, this.connectingSince);
       this.setState("connected");
       this.onWelcome?.(msg);
       for (const remotePeerId of peers) this.addPeer(remotePeerId);
       resolveConnect?.();
+    } else if (msg.type === "saved") {
+      this.onSaved?.(msg);
     } else if (msg.type === "peer-joined") {
       this.addPeer(msg.peerId);
     } else if (msg.type === "peer-left") {
@@ -391,9 +414,9 @@ export class SignalingTransport implements ITransport {
   }
 
   /** Keep this for whoever joins once everyone has left */
-  save(data: string): void {
+  save(data: string, order: { clock: number; by: string }): void {
     if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ type: "save", data }));
+      this.ws.send(JSON.stringify({ type: "save", data, ...order }));
     }
   }
 
@@ -408,9 +431,7 @@ export class SignalingTransport implements ITransport {
   }
 
   private attemptReconnect(): void {
-    if (this.intentionalDisconnect || !navigator.onLine) {
-      return;
-    }
+    if (this.intentionalDisconnect) return;
 
     if (this.reconnectAttempt >= this.options.maxReconnectAttempts) {
       this.setState("disconnected");
@@ -432,17 +453,38 @@ export class SignalingTransport implements ITransport {
     });
 
     this.reconnectTimeout = window.setTimeout(() => {
-      void this.connect({ signalingUrl: this.signalingUrl ?? undefined });
+      this.reconnectTimeout = null;
+      this.reconnect();
     }, delay);
   }
 
+  private reconnect(): void {
+    // It tries again by itself if this fails
+    this.connect({ signalingUrl: this.signalingUrl ?? undefined }).catch(() => undefined);
+  }
+
+  /** Sockets from before we went offline can look open for minutes */
+  private handleOnline = (): void => {
+    this.reconnectAttempt = 0;
+    this.setState("disconnected");
+    this.reconnect();
+  };
+
+  private handleVisible = (): void => {
+    if (document.visibilityState !== "visible" || this.reconnectTimeout === null) return;
+    this.reconnectAttempt = 0;
+    this.reconnect();
+  };
+
   async disconnect(): Promise<void> {
     this.intentionalDisconnect = true;
-    await this.cleanup();
+    window.removeEventListener("online", this.handleOnline);
+    document.removeEventListener("visibilitychange", this.handleVisible);
+    this.cleanup();
     this.setState("disconnected");
   }
 
-  private async cleanup(): Promise<void> {
+  private cleanup(): void {
     if (this.reconnectTimeout) {
       clearTimeout(this.reconnectTimeout);
       this.reconnectTimeout = null;

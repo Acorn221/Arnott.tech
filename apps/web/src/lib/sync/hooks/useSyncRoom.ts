@@ -76,6 +76,8 @@ export interface UseSyncRoomReturn {
   sendTo: (peerId: string, data: ArrayBuffer) => void;
   /** Whether connected to the room */
   isConnected: boolean;
+  /** Whether it's shared with other browsers right now, not only other tabs */
+  isShared: boolean;
   /** Current connection state */
   connectionState: CoordinatorState;
   /** Whether this tab is the leader (owns remote connections) */
@@ -89,6 +91,7 @@ export function useSyncRoom(options: UseSyncRoomOptions): UseSyncRoomReturn {
 
   // State
   const [isConnected, setIsConnected] = useState(false);
+  const [isShared, setIsShared] = useState(false);
   const [connectionState, setConnectionState] =
     useState<CoordinatorState>("disconnected");
   const [peerInfo, setPeerInfo] = useState<PeerInfo>({ total: 0, local: 0, remote: 0 });
@@ -111,6 +114,7 @@ export function useSyncRoom(options: UseSyncRoomOptions): UseSyncRoomReturn {
   const updateState = useCallback((coordinator: SyncCoordinator) => {
     // Update peer info
     setPeerInfo(computePeerInfo(coordinator));
+    setIsShared(coordinator.isShared);
 
     // Update test instrumentation
     if (typeof window !== "undefined") {
@@ -170,6 +174,10 @@ export function useSyncRoom(options: UseSyncRoomOptions): UseSyncRoomReturn {
       };
 
       coordinatorRef.current.onPeerLeave = () => {
+        updateState(coordinatorRef.current!);
+      };
+
+      coordinatorRef.current.onSharedChange = () => {
         updateState(coordinatorRef.current!);
       };
     }
@@ -244,6 +252,7 @@ export function useSyncRoom(options: UseSyncRoomOptions): UseSyncRoomReturn {
     broadcast,
     sendTo,
     isConnected,
+    isShared,
     connectionState,
     isLeader: coordinatorRef.current?.isLeader ?? false,
     peerInfo,

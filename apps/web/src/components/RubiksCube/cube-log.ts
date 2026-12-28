@@ -7,27 +7,31 @@ export interface Turn {
   move: Move;
 }
 
-/** Everyone in a session shares its history. The oldest session wins. */
-interface Session {
-  id: string;
-  startedAt: number;
-}
+export type Order = Pick<Turn, "clock" | "by">;
+
+/**
+ * Everyone shares one history. Tabs from before that each started their own, and
+ * the oldest won, so this looks like the oldest to them.
+ */
+const SESSION = { id: "shared", startedAt: 0 };
 
 export interface CubeSnapshot {
-  session: Session;
+  session: typeof SESSION;
   /** The state before any of the turns */
   base: string;
   /** The last turn that's been folded into the base */
-  folded: Pick<Turn, "clock" | "by">;
+  folded: Order;
   turns: Turn[];
 }
 
 const MAX_TURNS = 400;
-
-type Order = Pick<Turn, "clock" | "by">;
+/** Further ahead than anyone could get, so the clock can't be used up */
+export const MAX_CLOCK_JUMP = 1e9;
 
 export const isAfter = (a: Order, b: Order) =>
   a.clock === b.clock ? a.by > b.by : a.clock > b.clock;
+
+const compare = (a: Order, b: Order) => Number(isAfter(a, b)) - Number(isAfter(b, a));
 
 /**
  * The turns made so far. Browsers get them at different times but always sort
@@ -37,13 +41,14 @@ export class CubeLog {
   private clock = 0;
   private snapshot: CubeSnapshot;
 
+  /** Carries on from a cube that has every turn up to this one */
   constructor(
     private player: string,
     base: string,
-    startedAt: number,
+    folded: Order = { clock: 0, by: "" },
   ) {
-    const session = { id: `${player}-${startedAt}`, startedAt };
-    this.snapshot = { session, base, folded: { clock: 0, by: "" }, turns: [] };
+    this.clock = folded.clock;
+    this.snapshot = { session: SESSION, base, folded, turns: [] };
   }
 
   get state() {
@@ -55,8 +60,20 @@ export class CubeLog {
     return this.snapshot.session.id;
   }
 
+  /** The last turn it has */
+  get latest(): Order {
+    const { folded, turns } = this.snapshot;
+    const { clock, by } = turns[turns.length - 1] ?? folded;
+    return { clock, by };
+  }
+
   getSnapshot(): CubeSnapshot {
     return this.snapshot;
+  }
+
+  /** Whether someone could really have got this far ahead of us */
+  isPlausible(clock: number) {
+    return clock <= this.clock + MAX_CLOCK_JUMP;
   }
 
   /** The next point in time, after everything seen so far */
@@ -85,22 +102,27 @@ export class CubeLog {
     return [...invert(later), move, ...later];
   }
 
+  /** Ends up the same for everyone, whoever merges into whom */
   merge(theirs: CubeSnapshot) {
     const ours = this.snapshot;
+    if (theirs.session.id !== ours.session.id) return;
     const all = [...ours.turns, ...theirs.turns];
     for (const { clock } of [theirs.folded, ...all]) this.observe(clock);
 
-    if (ours.session.id !== theirs.session.id) {
-      const isOlder =
-        theirs.session.startedAt === ours.session.startedAt
-          ? theirs.session.id < ours.session.id
-          : theirs.session.startedAt < ours.session.startedAt;
-      if (isOlder) this.snapshot = { ...theirs, turns: [...theirs.turns] };
-      return;
-    }
-    const { base, folded } = isAfter(theirs.folded, ours.folded) ? theirs : ours;
-    this.snapshot = { session: ours.session, base, folded, turns: [] };
-    for (const turn of all) this.insert(turn);
+    const isNewer = compare(theirs.folded, ours.folded) || (theirs.base > ours.base ? 1 : -1);
+    const { base, folded } = isNewer > 0 ? theirs : ours;
+    const turns = all
+      .filter((turn) => isAfter(turn, folded))
+      .sort(compare)
+      .filter((turn, i, sorted) => i === 0 || isAfter(turn, sorted[i - 1]));
+    this.snapshot = { session: SESSION, base, folded, turns };
+    // Only once they're all in order, or each side would fold different ones
+    while (this.snapshot.turns.length > MAX_TURNS) this.fold();
+  }
+
+  /** Catch up with a cube that has every turn up to this one */
+  mergeState(base: string, folded: Order) {
+    this.merge({ session: SESSION, base, folded, turns: [] });
   }
 
   /** Returns the moves that come after it, or null if we already have it */

@@ -80,6 +80,9 @@ export class SyncCoordinator {
     autoReconnect: boolean;
   };
 
+  /** Goes up on each disconnect, so anything still connecting knows to stop */
+  private run = 0;
+
   // --- Periodic sync ---
   private syncInterval: ReturnType<typeof setInterval> | null = null;
 
@@ -92,6 +95,8 @@ export class SyncCoordinator {
   onPeerJoin: ((peerId: string, isLocal: boolean) => void) | null = null;
   /** Peer left */
   onPeerLeave: (() => void) | null = null;
+  /** Might have started or stopped being shared with other browsers */
+  onSharedChange: (() => void) | null = null;
 
   constructor(options: SyncCoordinatorOptions = {}) {
     this.options = {
@@ -135,6 +140,13 @@ export class SyncCoordinator {
     return this.signalingTransport?.state === "connected";
   }
 
+  /** Whether other browsers can see what we do, through another tab if that's the leader */
+  get isShared(): boolean {
+    if (!this.isConnected) return false;
+    if (this.isLeader) return this.hasSignalingConnection();
+    return this.leader !== null && this.leader.leaderId !== null;
+  }
+
   // --- Connection lifecycle ---
 
   /**
@@ -145,6 +157,7 @@ export class SyncCoordinator {
       return;
     }
 
+    const { run } = this;
     this.setState("connecting");
 
     try {
@@ -152,8 +165,9 @@ export class SyncCoordinator {
       if (this.options.enableBroadcast) {
         this.broadcastTransport = new BroadcastTransport();
         this.wireTransport(this.broadcastTransport);
-        await this.broadcastTransport.connect({});
         this.transports.set("broadcast", this.broadcastTransport);
+        await this.broadcastTransport.connect({});
+        if (run !== this.run) return;
       }
 
       // Connected for local tab sync immediately
@@ -171,15 +185,18 @@ export class SyncCoordinator {
         if (this.options.enableSignaling) {
           void this.connectSignaling();
         }
+        this.onSharedChange?.();
       };
       this.leader.onBecomeFollower = (leaderId) => {
         log.debug("Became follower", { leaderId });
         // Disconnect signaling - only leader should be connected
         void this.disconnectSignaling();
+        this.onSharedChange?.();
       };
       void this.leader.start();
 
     } catch (err) {
+      if (run !== this.run) return;
       log.error("Failed to connect", { error: err });
       this.setState("disconnected");
       throw err;
@@ -196,11 +213,10 @@ export class SyncCoordinator {
     this.leader?.stop();
     this.leader = null;
 
+    // Everything before the first await, as we can connect again while this finishes
+    this.run++;
     const transports = [...this.transports.values()];
     this.transports.clear();
-    for (const transport of transports) {
-      await transport?.disconnect();
-    }
     this.broadcastTransport = null;
     this.signalingTransport = null;
 
@@ -208,6 +224,8 @@ export class SyncCoordinator {
     this.timeSync.clear();
     this.seenMessages.clear();
     this.setState("disconnected");
+
+    await Promise.all(transports.map((transport) => transport.disconnect()));
   }
 
   /**
@@ -218,20 +236,20 @@ export class SyncCoordinator {
       return;
     }
 
+    log.debug("Connecting signaling transport as leader");
+    const transport = new SignalingTransport();
+    this.signalingTransport = transport;
+    this.transports.set("webrtc", transport);
+    this.wireTransport(transport);
     try {
-      log.debug("Connecting signaling transport as leader");
-      this.signalingTransport = new SignalingTransport();
-      this.wireTransport(this.signalingTransport);
-      await this.signalingTransport.connect({
+      await transport.connect({
         signalingUrl: this.options.signalingUrl,
         autoReconnect: this.options.autoReconnect,
       });
-      this.transports.set("webrtc", this.signalingTransport);
       log.debug("Signaling transport connected");
     } catch (err) {
-      log.error("Failed to connect signaling transport", { error: err });
-      this.signalingTransport = null;
-      // Don't throw - local sync via broadcast still works
+      // It keeps trying by itself, and local sync via broadcast still works
+      log.debug("Failed to connect signaling transport", { error: err });
     }
   }
 
@@ -239,14 +257,13 @@ export class SyncCoordinator {
    * Disconnect from signaling server (called when becoming follower).
    */
   private async disconnectSignaling(): Promise<void> {
-    if (!this.signalingTransport) {
-      return;
-    }
+    const transport = this.signalingTransport;
+    if (!transport) return;
 
     log.debug("Disconnecting signaling transport");
     this.transports.delete("webrtc");
-    await this.signalingTransport.disconnect();
     this.signalingTransport = null;
+    await transport.disconnect();
   }
 
   // --- Sending messages ---
@@ -468,6 +485,8 @@ export class SyncCoordinator {
       } else if (state === "disconnected" && this._state === "connected") {
         this.setState("reconnecting");
       }
+    } else {
+      this.onSharedChange?.();
     }
   }
 

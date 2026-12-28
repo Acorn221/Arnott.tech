@@ -12,6 +12,9 @@ interface Env {
   ASSETS?: Fetcher; // Only available in production
 }
 
+/** Anything else would be a room that nobody needs, but still costs money */
+const ROOMS = ["cube", "spinner"];
+
 /**
  * Create tRPC context for each request
  */
@@ -47,7 +50,8 @@ export default {
 
     // Handle WebSocket signaling via Durable Object
     if (url.pathname === "/api/signal/ws") {
-      const roomId = url.searchParams.get("roomId") || "default";
+      const roomId = url.searchParams.get("roomId") ?? "";
+      if (!ROOMS.includes(roomId)) return new Response("No such room", { status: 404 });
       const id = env.SIGNALING_ROOM.idFromName(roomId);
       return env.SIGNALING_ROOM.get(id).fetch(request);
     }

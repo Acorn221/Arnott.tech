@@ -12,7 +12,7 @@
 
 import { createLogger } from "@arnott/logger";
 
-import { PRESENCE_INTERVAL_MS } from "../config";
+import { PRESENCE_INTERVAL_MS, PRESENCE_TIMEOUT_MS } from "../config";
 import type { ITransport } from "../interfaces/transport";
 import { SYNC_ROOM_ID, type TransportConfig,type TransportState } from "../interfaces/types";
 
@@ -24,7 +24,7 @@ function generateTabId(): string {
 }
 
 /** Message types */
-type BroadcastMessageType = "data" | "presence";
+type BroadcastMessageType = "data" | "presence" | "leave" | "ping";
 
 /** Message format sent over BroadcastChannel */
 interface BroadcastMessage {
@@ -47,6 +47,10 @@ export class BroadcastTransport implements ITransport {
   private channel: BroadcastChannel | null = null;
   private readonly tabId = generateTabId();
   private _state: TransportState = "disconnected";
+  /** When we last heard from each tab */
+  private lastSeen = new Map<string, number>();
+  /** When we checked on tabs that had gone quiet */
+  private pingedAt: number | null = null;
   private presenceInterval: ReturnType<typeof setInterval> | null = null;
 
   // --- Callbacks ---
@@ -75,9 +79,6 @@ export class BroadcastTransport implements ITransport {
     if (this._state === "connected") {
       return;
     }
-
-    // Disconnect from previous connection
-    await this.disconnect();
 
     this.setState("connecting");
 
@@ -109,13 +110,16 @@ export class BroadcastTransport implements ITransport {
     // Then announce periodically
     this.presenceInterval = setInterval(() => {
       this.announcePresence();
+      this.removeQuietTabs();
     }, PRESENCE_INTERVAL_MS);
+    window.addEventListener("pagehide", this.announceLeaving);
   }
 
   /**
    * Stop presence announcements.
    */
   private stopPresence(): void {
+    window.removeEventListener("pagehide", this.announceLeaving);
     if (this.presenceInterval) {
       clearInterval(this.presenceInterval);
       this.presenceInterval = null;
@@ -126,10 +130,18 @@ export class BroadcastTransport implements ITransport {
    * Announce our presence to other tabs.
    */
   private announcePresence(): void {
+    this.announce("presence");
+  }
+
+  private announceLeaving = (): void => {
+    this.announce("leave");
+  };
+
+  private announce(type: "presence" | "leave" | "ping"): void {
     if (!this.channel || this._state !== "connected") return;
 
     const message: BroadcastMessage = {
-      type: "presence",
+      type,
       sourceTabId: this.tabId,
       timestamp: performance.now(),
     };
@@ -137,8 +149,29 @@ export class BroadcastTransport implements ITransport {
     this.channel.postMessage(message);
   }
 
+  private removeQuietTabs(): void {
+    const now = performance.now();
+    const { pingedAt } = this;
+    if (pingedAt !== null) {
+      if (now - pingedAt < PRESENCE_TIMEOUT_MS) return;
+      this.pingedAt = null;
+      for (const [tabId, seenAt] of this.lastSeen) if (seenAt < pingedAt) this.removeTab(tabId);
+    }
+    if ([...this.lastSeen.values()].some((seenAt) => now - seenAt > PRESENCE_TIMEOUT_MS)) {
+      this.pingedAt = now;
+      this.announce("ping");
+    }
+  }
+
+  private removeTab(tabId: string): void {
+    if (this.lastSeen.delete(tabId)) this.onPeerUnreachable?.(tabId);
+  }
+
   async disconnect(): Promise<void> {
     this.stopPresence();
+    this.announceLeaving();
+    this.lastSeen.clear();
+    this.pingedAt = null;
 
     if (this.channel) {
       this.channel.close();
@@ -203,8 +236,20 @@ export class BroadcastTransport implements ITransport {
       return;
     }
 
+    if (msg.type === "leave") {
+      this.removeTab(msg.sourceTabId);
+      return;
+    }
+
+    this.lastSeen.set(msg.sourceTabId, performance.now());
+
     // Report peer reachable (all broadcast peers are local)
     this.onPeerReachable?.(msg.sourceTabId, true);
+
+    if (msg.type === "ping") {
+      this.announcePresence();
+      return;
+    }
 
     // Handle presence-only messages (no data to forward)
     if (msg.type === "presence") {

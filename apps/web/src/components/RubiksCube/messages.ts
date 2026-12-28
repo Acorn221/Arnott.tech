@@ -1,5 +1,9 @@
-import { type Axis, isState, type Layer, type Move } from "./cube";
+import type { Axis, Layer, Move } from "./cube";
 import type { CubeSnapshot, Turn } from "./cube-log";
+import { isState } from "./twist";
+
+/** More than anyone ever sends, as going through them all takes a while */
+const MAX_SNAPSHOT_TURNS = 1000;
 
 export interface LayerDrag {
   axis: Axis;
@@ -48,6 +52,7 @@ const isSnapshot = (value: unknown): value is CubeSnapshot => {
     isState(snapshot?.base) &&
     isOrder(snapshot.folded) &&
     Array.isArray(snapshot.turns) &&
+    snapshot.turns.length <= MAX_SNAPSHOT_TURNS &&
     snapshot.turns.every(isTurn)
   );
 };

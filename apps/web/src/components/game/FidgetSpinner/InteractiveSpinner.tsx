@@ -22,6 +22,7 @@ import {
   MAX_ANGULAR_VELOCITY,
   VELOCITY_THRESHOLD,
 } from "@/lib/physics";
+import { getTime } from "@/lib/sync";
 
 import { AutoSpinEffect } from "./AutoSpinEffect";
 import type { SpinnerState } from "./spinner-codec";
@@ -285,7 +286,7 @@ export const InteractiveSpinner = ({
       }
 
       if (holders > 0) {
-        const target = computeState(Date.now()).rotation;
+        const target = computeState(getTime()).rotation;
         if (holders < previousHolders.current) {
           slack.current = groupRef.current.rotation.y - target;
         }
@@ -309,7 +310,7 @@ export const InteractiveSpinner = ({
 
     // When computeState is provided and not dragging, use CRDT state
     if (!isDragging.current && computeState) {
-      const state = computeState(Date.now());
+      const state = computeState(getTime());
 
       // Always update rotation for smooth visuals
       groupRef.current.rotation.y = state.rotation + slack.current;

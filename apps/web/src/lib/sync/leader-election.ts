@@ -7,13 +7,16 @@
  * Election rules:
  * - Oldest tab (lowest timestamp) wins
  * - Tie-breaker: lowest tabId
- * - Leader sends heartbeats every 500ms
- * - Follower promotes to leader if no heartbeat for 2s
+ * - Leader sends heartbeats, but browsers slow these down while it's hidden
+ * - Follower asks after a leader that's gone quiet, and takes over if it doesn't
+ *   answer, as answering isn't slowed down
+ * - If two tabs both lead, the older one tells the other to stop
  */
 
 import { createLogger } from "@arnott/logger";
 
 import {
+  LEADER_ANSWER_TIMEOUT_MS,
   LEADER_HEARTBEAT_INTERVAL_MS,
   LEADER_INITIAL_CHECK_DELAY_MS,
   LEADER_TIMEOUT_MS,
@@ -23,7 +26,7 @@ const log = createLogger("sync:leader");
 
 /** Leader election message types */
 interface ElectionMessage {
-  type: "heartbeat" | "claim";
+  type: "heartbeat" | "claim" | "ping";
   tabId: string;
   timestamp: number;
 }
@@ -63,6 +66,7 @@ export class LeaderElection {
   private heartbeatTimer: number | null = null;
   private watchdogTimer: number | null = null;
   private started = false;
+  private onLeaderFound: (() => void) | null = null;
 
   // --- Callbacks ---
   onBecomeLeader: (() => void) | null = null;
@@ -108,6 +112,8 @@ export class LeaderElection {
 
     // Check for existing leader
     const hasLeader = await this.checkForLeader();
+    // Stopped while waiting
+    if (!this.started) return;
 
     if (hasLeader) {
       this._isLeader = false;
@@ -156,35 +162,20 @@ export class LeaderElection {
    */
   private async checkForLeader(): Promise<boolean> {
     return new Promise((resolve) => {
-      let resolved = false;
-
-      // Wait briefly for existing leader heartbeat
-      const timeout = setTimeout(() => {
-        if (!resolved) {
-          resolved = true;
-          resolve(false); // No leader found
-        }
-      }, LEADER_INITIAL_CHECK_DELAY_MS);
-
-      const originalHandler = this.channel!.onmessage;
-      this.channel!.onmessage = (e: MessageEvent<ElectionMessage>) => {
-        const msg = e.data;
-        if (msg.type === "heartbeat" || msg.type === "claim") {
-          this._leaderId = msg.tabId;
-          if (!resolved) {
-            resolved = true;
-            clearTimeout(timeout);
-            resolve(true); // Leader exists
-          }
-        }
-
-        // Restore and call original handler
-        if (originalHandler && this.channel) {
-          this.channel.onmessage = originalHandler;
-          originalHandler.call(this.channel, e);
-        }
+      const finish = (hasLeader: boolean) => {
+        clearTimeout(timeout);
+        this.onLeaderFound = null;
+        resolve(hasLeader);
       };
+      const timeout = setTimeout(() => finish(false), LEADER_INITIAL_CHECK_DELAY_MS);
+      this.onLeaderFound = () => finish(true);
+      this.ping();
     });
+  }
+
+  /** Ask for a heartbeat now */
+  private ping(): void {
+    this.sendMessage({ type: "ping", tabId: this.tabId, timestamp: this.tabTimestamp });
   }
 
   /**
@@ -233,12 +224,16 @@ export class LeaderElection {
    */
   private startHeartbeat(): void {
     // Send immediate heartbeat
-    this.sendMessage({ type: "heartbeat", tabId: this.tabId, timestamp: this.tabTimestamp });
+    this.sendHeartbeat();
 
     // Send periodically
     this.heartbeatTimer = window.setInterval(() => {
-      this.sendMessage({ type: "heartbeat", tabId: this.tabId, timestamp: this.tabTimestamp });
+      this.sendHeartbeat();
     }, this.heartbeatInterval);
+  }
+
+  private sendHeartbeat(): void {
+    this.sendMessage({ type: "heartbeat", tabId: this.tabId, timestamp: this.tabTimestamp });
   }
 
   /**
@@ -257,9 +252,13 @@ export class LeaderElection {
     }
 
     this.watchdogTimer = window.setTimeout(() => {
-      log.debug("Leader timeout, attempting takeover");
-      this.onLeaderLost?.();
-      void this.claimLeadership();
+      log.debug("Leader's gone quiet");
+      this.ping();
+      this.watchdogTimer = window.setTimeout(() => {
+        this.watchdogTimer = null;
+        this.onLeaderLost?.();
+        void this.claimLeadership();
+      }, LEADER_ANSWER_TIMEOUT_MS);
     }, this.leaderTimeoutMs);
   }
 
@@ -267,18 +266,16 @@ export class LeaderElection {
    * Handle incoming election messages.
    */
   private handleMessage(msg: ElectionMessage): void {
-    if (msg.type === "heartbeat") {
-      if (!this._isLeader) {
-        this._leaderId = msg.tabId;
-        this.resetWatchdog();
-      }
-    } else if (msg.type === "claim") {
-      if (this._isLeader && this.shouldYieldTo(msg.tabId, msg.timestamp)) {
-        this.yieldTo(msg.tabId);
-      } else if (!this._isLeader) {
-        this._leaderId = msg.tabId;
-        this.resetWatchdog();
-      }
+    if (msg.type === "ping") {
+      if (this._isLeader) this.sendHeartbeat();
+    } else if (!this._isLeader) {
+      this._leaderId = msg.tabId;
+      this.resetWatchdog();
+      this.onLeaderFound?.();
+    } else if (this.shouldYieldTo(msg.tabId, msg.timestamp)) {
+      this.yieldTo(msg.tabId);
+    } else {
+      this.sendHeartbeat();
     }
   }
 

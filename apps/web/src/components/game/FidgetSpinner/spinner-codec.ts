@@ -3,10 +3,7 @@ import {
   FRICTION_BASE,
   VELOCITY_THRESHOLD,
 } from "@/lib/physics";
-import type {
-  ConflictResolver,
-  StateComputer,
-} from "@/lib/sync";
+import type { StateComputer } from "@/lib/sync";
 
 // Binary message types
 const MSG_GRAB = 0;
@@ -20,12 +17,16 @@ const encodeView = new DataView(encodeBuffer);
 /**
  * Spinner event types.
  */
-export type SpinnerEvent = {
+export type SpinnerAction = { rotation: number } & (
+  | { type: "grab" }
+  | { type: "drag" | "release"; velocity: number }
+);
+
+export type SpinnerEvent = SpinnerAction & {
   timestamp: number;
-  rotation: number;
   /** Who sent it. Relayed messages lose their sender, so it travels in the event */
   player: number;
-} & ({ type: "grab" } | { type: "drag" | "release"; velocity: number });
+};
 
 /**
  * Spinner state at a point in time.
@@ -55,14 +56,22 @@ export function encodeSpinnerEvent(event: SpinnerEvent): ArrayBuffer {
   return encodeBuffer.slice(0, 29);
 }
 
+/** Far more than anyone could reach */
+const MAX_ROTATION = 1e9;
+const MAX_VELOCITY = 1000;
+
+const isWithin = (value: number, max: number) => Math.abs(value) <= max;
+
 /**
- * Decode binary to spinner event.
+ * Decode binary to spinner event, or null if it doesn't make sense.
  */
 export function decodeSpinnerEvent(buffer: ArrayBuffer): SpinnerEvent | null {
+  if (buffer.byteLength < 17) return null;
   const view = new DataView(buffer);
   const type = view.getUint8(0);
   const timestamp = view.getFloat64(1, true);
   const rotation = view.getFloat64(9, true);
+  if (!isWithin(timestamp, Number.MAX_SAFE_INTEGER) || !isWithin(rotation, MAX_ROTATION)) return null;
 
   // Tabs still running an older build don't send a player
   const playerAt = (offset: number) =>
@@ -71,12 +80,14 @@ export function decodeSpinnerEvent(buffer: ArrayBuffer): SpinnerEvent | null {
   if (type === MSG_GRAB) {
     return { type: "grab", timestamp, rotation, player: playerAt(17) };
   }
-  if (type === MSG_DRAG || type === MSG_RELEASE) {
+  if ((type === MSG_DRAG || type === MSG_RELEASE) && view.byteLength >= 25) {
+    const velocity = view.getFloat64(17, true);
+    if (!isWithin(velocity, MAX_VELOCITY)) return null;
     return {
       type: type === MSG_DRAG ? "drag" : "release",
       timestamp,
       rotation,
-      velocity: view.getFloat64(17, true),
+      velocity,
       player: playerAt(25),
     };
   }
@@ -140,38 +151,5 @@ export const spinnerStateComputer: StateComputer<SpinnerEvent, SpinnerState> = {
 
   initialState(): SpinnerState {
     return { rotation: 0, velocity: 0 };
-  },
-};
-
-/**
- * ConflictResolver for spinner events.
- * Simple: latest event always wins.
- *
- * NOTE: Timestamps use Date.now() (absolute wall-clock time) for consistency
- * across tabs, instead of performance.now() which is relative to page load.
- */
-export const spinnerConflictResolver: ConflictResolver<SpinnerEvent> = {
-  shouldReplace(
-    current: SpinnerEvent | null,
-    incoming: SpinnerEvent,
-    _timeOffset: number
-  ): boolean {
-    if (!current) return true;
-    // Latest event wins - simple and predictable
-    return incoming.timestamp >= current.timestamp;
-  },
-
-  adjustTimestamp(event: SpinnerEvent, _timeOffset: number): SpinnerEvent {
-    // With Date.now() timestamps, no adjustment needed for local tabs.
-    // Remote peers might have clock skew, but Date.now() is close enough
-    // and much simpler than trying to sync performance.now() across origins.
-    const now = Date.now();
-
-    // Clamp future timestamps to now
-    if (event.timestamp > now) {
-      return { ...event, timestamp: now };
-    }
-
-    return event;
   },
 };

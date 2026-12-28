@@ -1,2 +1,3 @@
+export { getTime } from "./clock";
 export { useSyncRoom } from "./hooks/useSyncRoom";
-export type { ConflictResolver, StateComputer } from "./types";
+export type { StateComputer } from "./types";

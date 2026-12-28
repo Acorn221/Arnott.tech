@@ -31,6 +31,12 @@ export const WEBRTC_MAX_ATTEMPTS = 5;
 /** Interval for sending presence announcements to discover peers (ms) */
 export const PRESENCE_INTERVAL_MS = 1000;
 
+/**
+ * How long a tab can be quiet before we check on it, then how long it has to answer (ms).
+ * Browsers slow down a hidden tab's timers, but not its answers.
+ */
+export const PRESENCE_TIMEOUT_MS = 3000;
+
 // --- Leader Election ---
 
 /** Interval for leader heartbeat broadcasts (ms) */
@@ -38,6 +44,9 @@ export const LEADER_HEARTBEAT_INTERVAL_MS = 100;
 
 /** Time without heartbeat before assuming leader is gone (ms) */
 export const LEADER_TIMEOUT_MS = 500;
+
+/** How long a quiet leader has to answer before another tab takes over (ms) */
+export const LEADER_ANSWER_TIMEOUT_MS = 1000;
 
 /** Delay before initial leader check on startup (ms) */
 export const LEADER_INITIAL_CHECK_DELAY_MS = 150;

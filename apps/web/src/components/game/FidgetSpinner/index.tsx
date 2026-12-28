@@ -11,7 +11,7 @@ import {
 } from "react";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { useSyncRoom } from "@/lib/sync";
+import { getTime, useSyncRoom } from "@/lib/sync";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   addSpins,
@@ -24,13 +24,13 @@ import {
 
 import { HighSpeedRenderer } from "./HighSpeedRenderer";
 import { InteractiveSpinner } from "./InteractiveSpinner";
+import { SharedSpin } from "./shared-spin";
 import {
   decodeSpinnerEvent,
   encodeSpinnerEvent,
-  spinnerConflictResolver,
+  type SpinnerAction,
   type SpinnerEvent,
   type SpinnerState,
-  spinnerStateComputer,
 } from "./spinner-codec";
 import { TugOfWar } from "./tug-of-war";
 
@@ -51,12 +51,12 @@ const HOLD_BROADCAST_INTERVAL_MS = 250;
 
 /** Welcome spin velocity (radians/second) */
 const WELCOME_SPIN_VELOCITY = 8;
-/** Minimum time between welcome spins (ms) - short to allow rapid peer joins */
-const WELCOME_SPIN_DEBOUNCE_MS = 500;
 /** Velocity threshold - don't trigger welcome spin if already moving faster */
 const WELCOME_SPIN_VELOCITY_THRESHOLD = 2;
 /** Delay before sending welcome spin (ms) - gives connection time to stabilize */
 const WELCOME_SPIN_DELAY_MS = 100;
+/** How long to wait for the spin that's already going, when we don't have one (ms) */
+const EXISTING_SPIN_WAIT_MS = 1500;
 /** Retry delay for welcome spin broadcast (ms) */
 const WELCOME_SPIN_RETRY_DELAY_MS = 200;
 
@@ -230,16 +230,14 @@ export const FidgetSpinner = ({
     [spinCount, dispatch, spinMultiplier],
   );
 
-  // Current CRDT event (source of truth for spinner state)
-  const currentEventRef = useRef<SpinnerEvent | null>(null);
+  // Source of truth for spinner state
+  const spinRef = useRef(new SharedSpin());
 
   const tugRef = useRef(new TugOfWar(PLAYER_ID));
   const lastDragSentRef = useRef({ at: 0, rotation: 0 });
 
   const computeState = useCallback((now: number): SpinnerState => {
-    const event = currentEventRef.current;
-    if (!event) return spinnerStateComputer.initialState();
-    const state = spinnerStateComputer.compute(event, now);
+    const state = spinRef.current.compute(now);
     const held = tugRef.current.rotation(now);
     return held === null ? state : { ...state, rotation: held };
   }, []);
@@ -247,16 +245,15 @@ export const FidgetSpinner = ({
   // Ref for broadcast function (avoids circular dependency with useSyncRoom)
   const broadcastRef = useRef<((data: ArrayBuffer) => void) | null>(null);
 
-  // Debounce welcome spins
-  const lastWelcomeSpinRef = useRef(0);
+  const joinTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Handle incoming spinner events from peers
   const handleMessage = useCallback(
-    (_data: ArrayBuffer, _peerId: string, timeOffset: number) => {
-      const event = decodeSpinnerEvent(_data);
+    (data: ArrayBuffer) => {
+      const event = decodeSpinnerEvent(data);
       if (!event) return;
 
-      const now = Date.now();
+      const now = getTime();
       tugRef.current.update(
         event.player,
         event,
@@ -264,85 +261,65 @@ export const FidgetSpinner = ({
         now,
       );
 
-      const adjustedEvent = spinnerConflictResolver.adjustTimestamp(
-        event,
-        timeOffset,
-      );
-
-      if (
-        spinnerConflictResolver.shouldReplace(
-          currentEventRef.current,
-          adjustedEvent,
-          timeOffset,
-        )
-      ) {
-        currentEventRef.current = adjustedEvent;
-      }
+      spinRef.current.receive(event, now);
     },
     [computeState],
   );
 
   // Share current state when any peer joins (local or remote)
-  const handlePeerJoin = useCallback((_peerId: string, _isLocal: boolean) => {
-    // Debounce to prevent spam when many peers join at once
-    const joinTime = Date.now();
-    if (joinTime - lastWelcomeSpinRef.current < WELCOME_SPIN_DEBOUNCE_MS)
-      return;
-    lastWelcomeSpinRef.current = joinTime;
+  const handlePeerJoin = useCallback(() => {
+    // One message goes to everyone who's joined by then
+    if (joinTimerRef.current) return;
 
-    // Small delay to ensure connection is stable before sending
-    setTimeout(() => {
-      // Determine what to send: existing state or welcome spin
-      let eventToSend: SpinnerEvent;
-
-      if (currentEventRef.current) {
-        const state = spinnerStateComputer.compute(
-          currentEventRef.current,
-          Date.now(),
-        );
-        // Only use existing event if spinner is still moving meaningfully
-        if (Math.abs(state.velocity) > WELCOME_SPIN_VELOCITY_THRESHOLD) {
-          eventToSend = currentEventRef.current;
-        } else {
-          // Spinner stopped, send a welcome spin
-          eventToSend = {
+    const share = () => {
+      joinTimerRef.current = undefined;
+      const spin = spinRef.current;
+      const now = getTime();
+      const { rotation, velocity } = spin.compute(now);
+      if (Math.abs(velocity) <= WELCOME_SPIN_VELOCITY_THRESHOLD) {
+        spin.set(
+          {
             type: "release",
-            timestamp: Date.now(),
-            rotation: state.rotation, // Start from current position
+            timestamp: spin.nextTimestamp(now),
+            rotation,
             velocity: WELCOME_SPIN_VELOCITY,
             player: PLAYER_ID,
-          };
-          currentEventRef.current = eventToSend;
-        }
-      } else {
-        // No state, send a welcome spin
-        eventToSend = {
-          type: "release",
-          timestamp: Date.now(),
-          rotation: 0,
-          velocity: WELCOME_SPIN_VELOCITY,
-          player: PLAYER_ID,
-        };
-        currentEventRef.current = eventToSend;
+          },
+          now,
+        );
       }
-
-      // Send immediately
-      broadcastRef.current?.(encodeSpinnerEvent(eventToSend));
+      const event = spin.toShare(now);
+      if (!event) return;
+      broadcastRef.current?.(encodeSpinnerEvent(event));
 
       // Retry once after delay for reliability (same event, same timestamp)
       setTimeout(() => {
-        broadcastRef.current?.(encodeSpinnerEvent(eventToSend));
+        broadcastRef.current?.(encodeSpinnerEvent(event));
       }, WELCOME_SPIN_RETRY_DELAY_MS);
-    }, WELCOME_SPIN_DELAY_MS);
+    };
+
+    // If we've only just arrived too, theirs should win
+    joinTimerRef.current = setTimeout(
+      share,
+      spinRef.current.event ? WELCOME_SPIN_DELAY_MS : EXISTING_SPIN_WAIT_MS,
+    );
   }, []);
 
-  const { broadcast, isConnected, connectionState, peerInfo } = useSyncRoom({
+  useEffect(
+    () => () => {
+      clearTimeout(joinTimerRef.current);
+      joinTimerRef.current = undefined;
+    },
+    [],
+  );
+
+  const { broadcast, isConnected, isShared, connectionState, peerInfo } = useSyncRoom({
     autoConnect: !disableSync,
     onMessage: handleMessage,
     onPeerJoin: handlePeerJoin,
   });
 
-  const peers = isConnected ? peerInfo.total : null;
+  const peers = isShared ? peerInfo.total : null;
   useEffect(() => onPeersChange?.(peers), [onPeersChange, peers]);
 
   // Keep broadcast ref updated
@@ -350,15 +327,16 @@ export const FidgetSpinner = ({
 
   // Emit CRDT events to all peers (binary encoded)
   const handleEventEmit = useCallback(
-    (event: SpinnerEvent, shouldBroadcast = true) => {
-      const now = Date.now();
+    (action: SpinnerAction, shouldBroadcast = true) => {
+      const now = getTime();
+      const event = { ...action, timestamp: spinRef.current.nextTimestamp(now), player: PLAYER_ID };
       tugRef.current.update(
         PLAYER_ID,
         event,
         computeState(now).rotation,
         now,
       );
-      currentEventRef.current = event;
+      spinRef.current.set(event, now);
 
       // Broadcast to all peers (transport manager handles local tabs + remote)
       if (isConnected && shouldBroadcast) {
@@ -373,9 +351,7 @@ export const FidgetSpinner = ({
     (rotation: number) => {
       handleEventEmit({
         type: "grab",
-        timestamp: Date.now(),
         rotation,
-        player: PLAYER_ID,
       });
     },
     [handleEventEmit],
@@ -383,7 +359,7 @@ export const FidgetSpinner = ({
 
   const drag = useCallback(
     (rotation: number, velocity: number) => {
-      const now = Date.now();
+      const now = getTime();
       const last = lastDragSentRef.current;
       const interval =
         rotation === last.rotation
@@ -393,7 +369,7 @@ export const FidgetSpinner = ({
       if (shouldBroadcast) lastDragSentRef.current = { at: now, rotation };
 
       handleEventEmit(
-        { type: "drag", timestamp: now, rotation, velocity, player: PLAYER_ID },
+        { type: "drag", rotation, velocity },
         shouldBroadcast,
       );
     },
@@ -403,13 +379,11 @@ export const FidgetSpinner = ({
   const release = useCallback(
     (rotation: number, velocity: number) => {
       // Track user spin time for auto-spin cooldown
-      lastUserSpinRef.current = Date.now();
+      lastUserSpinRef.current = getTime();
       handleEventEmit({
         type: "release",
-        timestamp: Date.now(),
         rotation,
         velocity,
-        player: PLAYER_ID,
       });
     },
     [handleEventEmit],
@@ -420,17 +394,15 @@ export const FidgetSpinner = ({
     (rotation: number, velocity: number) => {
       handleEventEmit({
         type: "release",
-        timestamp: Date.now(),
         rotation,
         velocity,
-        player: PLAYER_ID,
       });
     },
     [handleEventEmit],
   );
 
   const onTugFrame = useCallback(() => {
-    const now = Date.now();
+    const now = getTime();
     return {
       holders: tugRef.current.holders(now).length,
       lostGrip: tugRef.current.hasLost(now),
@@ -452,9 +424,9 @@ export const FidgetSpinner = ({
       if (isDraggingRef.current) return;
 
       // Don't boost if user recently spun (10s cooldown)
-      if (Date.now() - lastUserSpinRef.current < AUTO_SPIN_COOLDOWN) return;
+      if (getTime() - lastUserSpinRef.current < AUTO_SPIN_COOLDOWN) return;
 
-      const state = computeState(Date.now());
+      const state = computeState(getTime());
       // Boost velocity in the current direction, or start spinning if stopped
       const currentVelocity = state.velocity || 0;
       const wasStatic = Math.abs(currentVelocity) < 1;
@@ -475,9 +447,9 @@ export const FidgetSpinner = ({
   useEffect(() => {
     if (typeof window !== "undefined") {
       window.__spinner_get_state__ = () => {
-        return computeState(Date.now());
+        return computeState(getTime());
       };
-      window.__spinner_event__ = currentEventRef.current;
+      window.__spinner_event__ = spinRef.current.event;
     }
     return () => {
       if (typeof window !== "undefined") {
