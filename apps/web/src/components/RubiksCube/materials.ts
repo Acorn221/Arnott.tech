@@ -126,6 +126,8 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>, studio: Textur
     inject(shader, "vertexShader", "begin_vertex", `${VERTEX_MAIN}\nvWear = position.xy * 0.4 + wearOffset;`);
     inject(shader, "fragmentShader", "common", `varying vec2 vWear;${FRAGMENT_COMMON}`);
     inject(shader, "fragmentShader", "color_fragment", `
+      // Only white, which has some of every colour
+      float white = smoothstep(0.2, 0.4, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));
       vec4 surfaceDetail = texture2D(surfaceMap, vWear);
       float smudge = surfaceDetail.b;
       float scratch = surfaceDetail.a;
@@ -152,7 +154,9 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>, studio: Textur
     // Only the gloss reflects the studio's lights, or they'd wash out the colours
     inject(shader, "fragmentShader", "lights_fragment_maps", `
       iblIrradiance *= 0.25;
-      radiance *= 0.25;`);
+      radiance *= 0.25;
+      // The same reflection adds far less to white than to a darker colour
+      clearcoatRadiance *= mix(0.7, 5.0, white);`);
     inject(shader, "fragmentShader", "aomap_fragment", `${OCCLUDE}
       clearcoatSpecularIndirect *= occlusion;`);
     inject(shader, "fragmentShader", "dithering_fragment", GRAIN);

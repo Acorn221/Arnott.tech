@@ -44,7 +44,8 @@ import { WorldsPass } from "./WorldsPass";
 const COLORS: Record<string, Color> = {
   R: new Color("#a90d18"),
   O: new Color("#dc3c02"),
-  W: new Color("#e6e5e0"),
+  // Leaves room for reflections to be brighter than it is
+  W: new Color("#b3b2ab"),
   Y: new Color("#e29a00"),
   G: new Color("#056b30"),
   B: new Color("#08339a"),
