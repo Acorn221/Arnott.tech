@@ -1,5 +1,7 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
 
+import { getTime } from "@/lib/sync/clock";
+
 import { CUBIES } from "./cube";
 import type { CubeController } from "./CubeController";
 
@@ -29,13 +31,20 @@ const STYLE_SECONDS = 9;
 const STYLE_CHANGE_SECONDS = 2.6;
 const SPREAD = 1.78;
 
-const random = (i: number, salt: number) => {
+export const random = (i: number, salt: number) => {
   const n = Math.sin((i + 1) * 12.9898 + salt * 78.233) * 43758.5453;
   return n - Math.floor(n);
 };
 const wobble = (i: number, salt: number) => random(i, salt) * 2 - 1;
 const clamp = (n: number) => MathUtils.clamp(n, 0, 1);
 const smooth = (n: number) => MathUtils.smoothstep(n, 0, 1);
+
+/** How far from neatly exploded to drifting everyone's cubes are, from 0 to 1 */
+const getStyle = (time: number) => {
+  const isLoose = Math.floor(time / STYLE_SECONDS) % 2 === 0;
+  const change = clamp((time % STYLE_SECONDS) / STYLE_CHANGE_SECONDS);
+  return { isLoose, looseness: isLoose ? change : 1 - change };
+};
 
 /** 0 for centers, 1 for edges and 2 for corners */
 const KINDS = CUBIES.map((position) => position.filter(Boolean).length - 1);
@@ -75,7 +84,6 @@ export class PiecePose {
   private kickSpeed = new Vector3();
   private progress = 1;
   private time = 0;
-  private styleTime = 0;
   /** From 0 when neatly exploded to 1 when drifting */
   private looseness = 1;
   private isLoose = true;
@@ -148,31 +156,11 @@ export class PiecePose {
 
   private stepProgress(seconds: number) {
     const goal = this.mode === "home" && !this.isWanted ? 1 : 0;
-    // Comes apart the other way each time
-    if (goal === 1 && this.progress === 0) this.changeStyle();
     if (!this.canAnimate) this.progress = goal;
     else {
       const change = goal ? seconds / APART_SECONDS : -seconds / TOGETHER_SECONDS;
       this.progress = clamp(this.progress + change);
     }
-  }
-
-  private changeStyle() {
-    this.isLoose = !this.isLoose;
-    this.styleTime = 0;
-    // Nobody can see it change while it's together
-    if (this.progress === 0) this.looseness = Number(this.isLoose);
-  }
-
-  private stepStyle(seconds: number) {
-    if (!this.canAnimate) {
-      this.looseness = Number(this.isLoose);
-      return;
-    }
-    if (this.progress === 1 && this.mode === "home") this.styleTime += seconds;
-    if (this.styleTime > STYLE_SECONDS) this.changeStyle();
-    const change = seconds / STYLE_CHANGE_SECONDS;
-    this.looseness = clamp(this.looseness + (this.isLoose ? change : -change));
   }
 
   /** Where a piece floats while the cube's apart */
@@ -203,12 +191,22 @@ export class PiecePose {
   }
 
   /** Returns whether there's more to come */
-  step(controller: CubeController, view: Quaternion, lift: number, areWorldsOpen: boolean, seconds: number) {
-    if (this.canAnimate) this.time += seconds;
+  step(
+    controller: CubeController,
+    view: Quaternion,
+    lift: number,
+    areWorldsOpen: boolean,
+    seconds: number,
+    now = getTime(),
+  ) {
+    // Only depends on the time, so it's the same for everyone
+    if (this.canAnimate) {
+      this.time = now / 1000;
+      Object.assign(this, getStyle(this.time));
+    }
     // Stays whole until the worlds have closed, whatever it's about to do
     if (!areWorldsOpen) this.stepProgress(seconds);
     const mode = areWorldsOpen ? "home" : this.mode;
-    this.stepStyle(seconds);
 
     this.kickSpeed.addScaledVector(this.kick, -420 * seconds).multiplyScalar(Math.exp(-16 * seconds));
     this.kick.addScaledVector(this.kickSpeed, seconds);

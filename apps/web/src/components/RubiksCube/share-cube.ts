@@ -1,9 +1,11 @@
+import { getTime } from "@/lib/sync/clock";
 import { type SavedState, SignalingTransport } from "@/lib/sync/transports/signaling";
 
-import { scramble, SOLVED } from "./cube";
+import { isSolved, scramble, SOLVED } from "./cube";
+import { addTurn, setCounts } from "./cube-counts";
 import { CubeLog, isAfter } from "./cube-log";
 import type { CubeController } from "./CubeController";
-import { type CubeMessage, decode, encode, type LayerDrag, type View } from "./messages";
+import { type CubeMessage, decode, encode, isLeftView, type LayerDrag, type LeftView } from "./messages";
 import { isState } from "./twist";
 
 const SEND_INTERVAL_MS = 33;
@@ -21,9 +23,12 @@ export const shareCube = (controller: CubeController) => {
   const transport = new SignalingTransport({ roomId: "cube" });
   let log: CubeLog | null = null;
   let isOffline = false;
-  let lastView = { clock: 0, by: "" };
+  /** How it was last left, or null if nobody's ever turned it */
+  let lastView: LeftView | null = null;
+  /** Turns we've made that the server hasn't counted */
+  let uncounted = 0;
   let nextDrag: LayerDrag | null = null;
-  let nextView: View | null = null;
+  let nextView: Pick<LeftView, "view" | "at"> | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let sendTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -36,8 +41,9 @@ export const shareCube = (controller: CubeController) => {
   const flush = () => {
     sendTimer = undefined;
     if (nextView && log) {
-      lastView = { clock: log.tick(), by: player };
-      send({ type: "view", view: nextView, ...lastView });
+      lastView = { ...nextView, clock: log.tick(), by: player };
+      send({ type: "view", ...lastView });
+      saveSoon();
     }
     if (nextDrag) send({ type: "drag", drag: nextDrag });
     nextView = null;
@@ -48,12 +54,33 @@ export const shareCube = (controller: CubeController) => {
   };
 
   const save = () => {
+    clearTimeout(saveTimer);
     saveTimer = undefined;
-    // The server ignores this if it already has something newer
-    if (log && !isOffline) transport.save(log.state, log.latest);
+    if (!log || isOffline) return;
+    // The server ignores any of this that it already has something newer than
+    const isSent = transport.save({
+      data: log.state,
+      ...log.latest,
+      view: lastView ?? undefined,
+      turns: uncounted,
+    });
+    if (isSent) uncounted = 0;
+  };
+  const saveSoon = () => {
+    saveTimer ??= setTimeout(save, SAVE_DELAY_MS);
   };
   const saveIfHidden = () => {
     if (document.visibilityState === "hidden") save();
+  };
+
+  const receiveView = (theirs: LeftView) => {
+    if (!log?.isPlausible(theirs.clock)) return;
+    log.observe(theirs.clock);
+    if (controller.isOrbiting || (lastView && !isAfter(theirs, lastView))) return;
+    const { view, clock, by } = theirs;
+    const at = Math.min(theirs.at ?? Infinity, getTime());
+    lastView = { view, at, clock, by };
+    controller.setView(view, at);
   };
 
   const receive = (peer: string, message: CubeMessage) => {
@@ -77,29 +104,31 @@ export const shareCube = (controller: CubeController) => {
         controller.unfollow(peer);
         break;
       case "view":
-        if (!log?.isPlausible(message.clock)) break;
-        log.observe(message.clock);
-        if (controller.isOrbiting || !isAfter(message, lastView)) break;
-        lastView = { clock: message.clock, by: message.by };
-        controller.setView(message.view);
+        receiveView(message);
         break;
     }
   };
 
   /** Our own turns stay, on top of whatever's been saved since */
-  const receiveSaved = ({ saved, savedOrder }: SavedState) => {
+  const receiveSaved = ({ saved, savedOrder, savedView }: SavedState) => {
+    if (isLeftView(savedView)) receiveView(savedView);
     if (!isState(saved)) return;
     log?.mergeState(saved, savedOrder ?? { clock: 0, by: "" });
     showState();
   };
 
-  transport.onWelcome = ({ saved, savedOrder }) => {
+  transport.onCounts = ({ turns, solves }) => setCounts({ turns: turns + uncounted, solves });
+  transport.onWelcome = (welcome) => {
+    const { saved, savedOrder, savedView } = welcome;
     if (!log || isOffline) {
       log = new CubeLog(player, isState(saved) ? saved : scramble(), isState(saved) ? savedOrder : undefined);
       isOffline = false;
+      uncounted = 0;
+      // First, so it's never seen any other way up
+      if (isLeftView(savedView)) receiveView(savedView);
       showState();
     } else {
-      receiveSaved({ saved, savedOrder });
+      receiveSaved(welcome);
     }
     save();
   };
@@ -115,6 +144,7 @@ export const shareCube = (controller: CubeController) => {
     if (!log) return;
     const message = { type: "snapshot" as const, snapshot: log.getSnapshot() };
     transport.send(peer, encode(message));
+    if (lastView) transport.send(peer, encode({ type: "view", ...lastView }));
   };
   transport.onPeerUnreachable = (peer) => controller.unfollow(peer);
   transport.onReceive = (peer, data) => {
@@ -124,16 +154,21 @@ export const shareCube = (controller: CubeController) => {
 
   controller.onMove = (move) => {
     nextDrag = null;
-    if (log) send({ type: "turn", session: log.sessionId, turn: log.add(move) });
-    saveTimer ??= setTimeout(save, SAVE_DELAY_MS);
+    if (!log) return;
+    send({ type: "turn", session: log.sessionId, turn: log.add(move) });
+    uncounted++;
+    addTurn();
+    // Straight away, or it wouldn't count if someone turned it again before the next save
+    if (isSolved(log.state)) save();
+    else saveSoon();
   };
   controller.onDrag = (drag) => {
     nextDrag = drag;
     if (drag) sendSoon();
     else send({ type: "release" });
   };
-  controller.onView = (view) => {
-    nextView = view;
+  controller.onView = (view, at) => {
+    nextView = { view, at };
     sendSoon();
   };
 
@@ -147,6 +182,7 @@ export const shareCube = (controller: CubeController) => {
 
   return () => {
     save();
+    setCounts(null);
     window.removeEventListener("pagehide", save);
     document.removeEventListener("visibilitychange", saveIfHidden);
     clearTimeout(saveTimer);

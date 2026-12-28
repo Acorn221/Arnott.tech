@@ -3,6 +3,8 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect,useRef } from "react";
 import * as THREE from "three";
 
+import { getTime } from "@/lib/sync/clock";
+
 interface SpinnerModelProps {
   isXray: boolean;
   rgbLevel?: number;
@@ -129,10 +131,10 @@ export const SpinnerModel = ({
     });
   }, [isXray, scene]);
 
-  // Apply slight offset animation (synced across tabs via Date.now)
+  // Apply slight offset animation (from the time, so it's the same for everyone)
   useFrame(() => {
     if (groupRef.current) {
-      const time = Date.now() / 1000; // Convert ms to seconds for sync across tabs
+      const time = getTime() / 1000;
       const offsetX = Math.sin(time * WOBBLE_FREQUENCY) * MAX_WOBBLE_OFFSET;
       const offsetY = -Math.cos(time * WOBBLE_FREQUENCY) * MAX_WOBBLE_OFFSET;
 
@@ -145,7 +147,7 @@ export const SpinnerModel = ({
     if (mainBodyMaterial && !isXray) {
       if (rgbLevel > 0) {
         const speed = rgbLevel * 0.5; // Speed increases with level
-        const hue = (Date.now() / 1000 * speed) % 1;
+        const hue = (getTime() / 1000 * speed) % 1;
         mainBodyMaterial.color.setHSL(hue, 1, 0.5);
       } else {
         // Reset to original red when RGB is off

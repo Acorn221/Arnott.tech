@@ -46,7 +46,7 @@ export const AutoSpinEffect = ({ active, parentRef }: AutoSpinEffectProps) => {
       data.push({
         angle,
         startRadius: 0.02,
-        rotationSpeed: 3 + Math.random() * 2,
+        rotationSpeed: 3 + ((i * 0.618) % 1) * 2,
       });
     }
     return data;

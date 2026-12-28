@@ -16,6 +16,8 @@ import {
   Vector3,
 } from "three";
 
+import { getTime } from "@/lib/sync/clock";
+
 import { applyMove, CUBIES, getStickerIndex, SOLVED, STICKERS, type Vec } from "./cube";
 import { CubeController } from "./CubeController";
 import { createTileGeometry } from "./geometry";
@@ -34,7 +36,7 @@ import type { PiecePose } from "./piece-pose";
 import { cubeShapes, MAGNETS, type Part, PIECE_PARTS } from "./pieces";
 import { shareCube } from "./share-cube";
 import { createStudio } from "./studio";
-import { createWorlds, WINDOWS_PER_WORLD } from "./worlds";
+import { createWorlds, getUp, WINDOWS_PER_WORLD } from "./worlds";
 import { WINDOW_HEIGHT } from "./worlds/shader";
 import { WorldsPass } from "./WorldsPass";
 
@@ -481,7 +483,7 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
       const right = new Vector3()
         .setFromMatrixColumn(WINDOWS[i], 0)
         .applyMatrix4(new Matrix4().makeBasis(x, y, z));
-      worlds.worlds[which].place(members.current[which].length, sticker, right);
+      worlds.worlds[which].place(members.current[which].length, sticker, getUp(controller.state, color), right);
       members.current[which].push(i);
     }
   };
@@ -529,7 +531,8 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
     if (!group.current) return;
     const seconds = Math.min(delta, MAX_FRAME_SECONDS);
     controller.isTogether = pose.mode !== "home" || pose.isWhole;
-    const isMoving = controller.step(seconds);
+    const now = getTime();
+    const isMoving = controller.step(seconds, now);
     pose.isInUse = controller.isInUse;
     if (wasWanted.current && !pose.isWanted) controller.rest();
     wasWanted.current = pose.isWanted;
@@ -539,7 +542,7 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
       controller.isOpen && pose.canOpenWorlds && areWorldsReady.current && (wasOpen.current || !controller.turning);
     wasOpen.current = isOpen;
     const isAnimated = canAnimate();
-    const { isShown, isCovered } = worlds.step(seconds, isOpen, isAnimated);
+    const { isShown, isCovered } = worlds.step(seconds, now, isOpen, isAnimated);
 
     group.current.quaternion
       .setFromAxisAngle(AXES[controller.leanAxis], controller.lean)
@@ -548,7 +551,7 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
     pose.canAnimate = isAnimated;
     const isPosing =
       controller.hasState &&
-      pose.step(controller, group.current.quaternion, controller.lift, isShown, seconds);
+      pose.step(controller, group.current.quaternion, controller.lift, isShown, seconds, now);
     group.current.visible = controller.hasState && isReady.current && !pose.isGone;
     if (isReady.current && controller.mightOpen) prepareWorlds.current?.();
     group.current.position.copy(pose.kick);

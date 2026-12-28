@@ -1,15 +1,19 @@
 import { type Camera, MathUtils, Quaternion, Vector2, Vector3 } from "three";
 
+import { getTime } from "@/lib/sync/clock";
+
 import {
   applyMove,
   type Axis,
   CUBIES,
   isSolved,
   type Layer,
+  MIN_SOLVE_TURNS,
   type Move,
   rotate,
   type Vec,
 } from "./cube";
+import { getDrift, IN_USE_SECONDS } from "./drift";
 import type { LayerDrag, View } from "./messages";
 
 const QUARTER = Math.PI / 2;
@@ -27,9 +31,14 @@ const SPRING = { dragged: 1500, remote: 420 };
 const MAX_BACKLOG = 25;
 const FOLLOW_SPEED = 28;
 const VIEW_SPEED = 16;
+/** For catching up with where it's drifted to since we stopped it, which can be a long way */
+const CATCH_UP = { speed: 3, max: 1.5 };
+/** How quickly it stops under the mouse */
+const HOLD_SPEED = 6;
+/** How often to say we've still got hold of it */
+const HOLDING_MS = 1000;
 const DAMPING_RATIO = 0.74;
 const STEP_SECONDS = 1 / 240;
-const IDLE = { spin: 0.32, sway: 0.16, swaySpeed: 0.55, bob: 0.05, bobSpeed: 1.3 };
 const SOLVED_SPIN = { delay: 0.12, seconds: 2.1, stagger: 0.17, lift: 0.14 };
 
 interface Turning {
@@ -92,13 +101,7 @@ export const CELEBRATE_EVERY_MS = 5 * 60 * 1000;
 /** When the worlds inside start to open, while the pieces are still on their way back */
 const OPEN_TIME = SOLVED_END * 0.5;
 
-/** Fewer than any real solve, but enough to rule out undoing a turn or stealing the last one */
-export const MIN_SOLVE_TURNS = 15;
-
 const axisVector = (axis: Axis) => new Vector3().setComponent(axis, 1);
-
-/** Stays together this long after it was last moved, so it doesn't come apart between turns */
-const IN_USE_SECONDS = 5;
 
 export class CubeController {
   readonly orientation = new Quaternion();
@@ -109,8 +112,8 @@ export class CubeController {
   onMove: ((move: Move) => void) | null = null;
   /** Called with null when a layer is let go without turning it */
   onDrag: ((drag: LayerDrag | null) => void) | null = null;
-  /** Called as we turn the whole cube around */
-  onView: ((view: View) => void) | null = null;
+  /** Called with when it was, as we turn the whole cube around or hold it still */
+  onView: ((view: View, at: number) => void) | null = null;
   onChange: (() => void) | null = null;
   onLockChange: (() => void) | null = null;
   /** Called when we solve it ourselves, not when someone else does */
@@ -136,15 +139,22 @@ export class CubeController {
   private wasLocked = false;
 
   private isVisible = false;
-  private isIdle = false;
-  private idleStrength = 0;
-  private idleTime = 0;
+  private canIdle = false;
+  /** Which way up it was last left, by anyone, which it drifts around from */
+  private left = { view: new Quaternion(), at: 0 };
+  /** How far we're showing it from where everyone else sees it */
+  private readonly offset = new Quaternion();
+  private liftOffset = 0;
+  private idleLift = 0;
+  private isOffsetStale = false;
+  /** Stays where it is until we've finished with it */
+  private isInHand = false;
+  private held: { at: number; seconds: number } | null = null;
   /** Nothing to show until then */
   hasState = false;
   private remote: (LayerDrag & { by: string }) | null = null;
   private isFollowing = false;
   private isOurSpin = false;
-  private targetView: Quaternion | null = null;
   private solvedTime: number | null = null;
   private lastCelebrated = -Infinity;
   /** Turns we've made since it was last solved */
@@ -158,9 +168,10 @@ export class CubeController {
     private camera: Camera,
     private getRect: () => DOMRect,
   ) {
-    this.orientation
+    this.left.view
       .setFromAxisAngle(axisVector(0), START.pitch)
       .multiply(new Quaternion().setFromAxisAngle(axisVector(1), START.yaw));
+    this.orientation.copy(this.left.view);
   }
 
   /** Can't be touched while it's celebrating */
@@ -195,7 +206,6 @@ export class CubeController {
     return (
       this.drag !== null ||
       this.isOurSpin ||
-      this.targetView !== null ||
       this.remote !== null ||
       this.turning !== null ||
       this.queue.length > 0 ||
@@ -203,15 +213,11 @@ export class CubeController {
     );
   }
 
-  spin(x: number, y: number) {
-    this.orbitVelocity.set(x, y);
-    this.onChange?.();
-  }
-
-  /** Drift around while nobody has touched it since it came into view */
+  /** Drifts around while it's visible, unless we're using it */
   setVisible(isVisible: boolean, canIdle: boolean) {
-    if (isVisible && !this.isVisible && canIdle) this.isIdle = true;
+    if (isVisible && !this.isVisible) this.isInHand = false;
     this.isVisible = isVisible;
+    this.canIdle = canIdle;
     this.onChange?.();
   }
 
@@ -224,7 +230,7 @@ export class CubeController {
   /** Go back to drifting around, once we've finished with it */
   rest() {
     if (this.drag || !this.isVisible) return;
-    this.isIdle = true;
+    this.isInHand = false;
     this.onChange?.();
   }
 
@@ -307,11 +313,21 @@ export class CubeController {
   }
 
   /** Look at the cube the way someone else just turned it */
-  setView(view: View) {
-    this.targetView = new Quaternion(...view).normalize();
-    this.isIdle = false;
+  setView(view: View, at = getTime()) {
+    this.left = { view: new Quaternion(...view).normalize(), at };
+    this.isOffsetStale = true;
     this.orbitVelocity.set(0, 0);
+    this.restTime = Math.min(this.restTime, Math.max(getTime() - at, 0) / 1000);
+    // Nobody's seen it any other way yet
+    if (!this.hasState) this.showLeft(getTime());
     this.onChange?.();
+  }
+
+  /** Everyone else follows, and it'll drift from here once it's left alone */
+  private shareView(now = getTime()) {
+    this.left = { view: this.orientation.clone(), at: now };
+    this.isOffsetStale = true;
+    this.onView?.(this.orientation.toArray(), now);
   }
 
   /** Show a layer someone else is holding */
@@ -331,9 +347,8 @@ export class CubeController {
   pointerDown(pointer: Vector2, time: number, canTurnLayer = true) {
     if (this.drag || this.isLocked) return;
     this.orbitVelocity.set(0, 0);
-    this.isIdle = false;
-    this.targetView = null;
-    this.onView?.(this.orientation.toArray());
+    this.isInHand = true;
+    this.shareView();
     const hit = canTurnLayer ? this.pick(pointer) : null;
     if (hit) this.settle();
     this.drag = hit
@@ -413,7 +428,7 @@ export class CubeController {
   }
 
   /** Advance the animation, returns whether there's more to come */
-  step(seconds: number): boolean {
+  step(seconds: number, now = getTime()): boolean {
     this.restTime = this.isMoving ? 0 : this.restTime + seconds;
     const isFree = this.drag?.type !== "turn" && this.solvedTime === null && this.isTogether;
     if (isFree && !this.turning && this.queue.length > 0) this.playNext();
@@ -434,13 +449,14 @@ export class CubeController {
       if (this.orbitVelocity.length() < 0.01) this.orbitVelocity.set(0, 0);
     }
 
+    const isHolding = this.drag !== null && now - this.left.at > HOLDING_MS;
+    if (this.isOurSpin || isHolding) this.shareView(now);
     if (this.isOurSpin) {
-      this.onView?.(this.orientation.toArray());
       this.isOurSpin =
         this.drag?.type === "orbit" || this.orbitVelocity.lengthSq() > 0;
     }
-    this.stepView(seconds);
-    this.stepIdle(seconds);
+    this.stepView(seconds, now);
+    this.lift = this.idleLift;
     this.stepSolved(seconds);
     if (this.isLocked !== this.wasLocked) {
       this.wasLocked = this.isLocked;
@@ -448,11 +464,10 @@ export class CubeController {
     }
 
     return (
-      (this.isVisible && this.isIdle && !this.isHovered) ||
-      this.idleStrength > 0 ||
+      (this.isVisible && this.canIdle && (!this.held || this.held.seconds < 1)) ||
+      (this.isVisible && !this.drag && !this.isAtLeft) ||
       this.restTime < IN_USE_SECONDS ||
       this.solvedTime !== null ||
-      (this.targetView !== null && !this.drag) ||
       this.turning !== null ||
       this.lean !== 0 ||
       this.orbitVelocity.lengthSq() > 0 ||
@@ -505,29 +520,61 @@ export class CubeController {
     }
   }
 
-  private stepView(seconds: number) {
-    if (!this.targetView || this.drag) return;
-    this.orientation.slerp(this.targetView, 1 - Math.exp(-VIEW_SPEED * seconds));
-    if (this.orientation.angleTo(this.targetView) < 0.0005) this.targetView = null;
+  /** Where everyone sees it, apart from anyone who's stopped it to use it */
+  private getLeft(now: number) {
+    const { left, held, canIdle } = this;
+    if (!canIdle) return { orientation: left.view.clone(), lift: 0 };
+    // Slows to a stop rather than stopping dead
+    const slowing = held ? ((1 - Math.exp(-HOLD_SPEED * held.seconds)) / HOLD_SPEED) * 1000 : 0;
+    const time = held ? held.at + slowing : now;
+    return getDrift(left.view, (time - left.at) / 1000);
   }
 
-  private stepIdle(seconds: number) {
-    const isActive = this.isVisible && this.isIdle && !this.isHovered;
-    this.idleStrength = MathUtils.damp(
-      this.idleStrength,
-      isActive ? 1 : 0,
-      isActive ? 1.5 : 6,
-      seconds,
-    );
-    if (!isActive && this.idleStrength < 0.002) this.idleStrength = 0;
-    this.idleTime += seconds * this.idleStrength;
-    const sway = IDLE.sway * IDLE.swaySpeed * Math.cos(this.idleTime * IDLE.swaySpeed);
-    if (this.idleStrength > 0 && this.drag?.type !== "orbit") {
-      this.orbit(
-        new Vector2(IDLE.spin, sway).multiplyScalar(seconds * this.idleStrength),
-      );
+  private showLeft(now: number) {
+    const { orientation, lift } = this.getLeft(now);
+    this.orientation.copy(orientation);
+    this.idleLift = lift;
+    this.offset.identity();
+    this.liftOffset = 0;
+    this.isOffsetStale = false;
+  }
+
+  private get isAtLeft() {
+    return !this.isOffsetStale && this.liftOffset === 0 && this.offset.w === 1;
+  }
+
+  private stepView(seconds: number, now: number) {
+    const isHeld = this.isHovered || this.isInHand;
+    if (isHeld !== (this.held !== null)) {
+      this.held = isHeld ? { at: now, seconds: 0 } : null;
+      this.isOffsetStale = true;
+    } else if (this.held) {
+      this.held.seconds += seconds;
     }
-    this.lift = Math.sin(this.idleTime * IDLE.bobSpeed) * IDLE.bob * this.idleStrength;
+    // It goes where we put it
+    if (this.drag || this.isOurSpin) return;
+
+    const { orientation, lift } = this.getLeft(now);
+    if (this.isOffsetStale) {
+      // Carry on from where we're showing it, then ease into place
+      this.offset.copy(this.orientation).multiply(orientation.clone().invert());
+      if (this.offset.w < 0) this.offset.set(-this.offset.x, -this.offset.y, -this.offset.z, -this.offset.w);
+      this.liftOffset = this.idleLift - lift;
+      this.isOffsetStale = false;
+    }
+    // Someone's turning it, so keep up with them
+    const isLive = now - this.left.at < HOLDING_MS;
+    const speed = isLive ? VIEW_SPEED : CATCH_UP.speed;
+    const none = new Quaternion();
+    const angle = this.offset.angleTo(none);
+    const step = angle * (1 - Math.exp(-speed * seconds));
+    this.offset.rotateTowards(none, isLive ? step : Math.min(step, CATCH_UP.max * seconds));
+    this.liftOffset = MathUtils.damp(this.liftOffset, 0, speed, seconds);
+    if (angle < 0.0005) this.offset.identity();
+    if (Math.abs(this.liftOffset) < 0.0002) this.liftOffset = 0;
+
+    this.orientation.multiplyQuaternions(this.offset, orientation).normalize();
+    this.idleLift = lift + this.liftOffset;
   }
 
   private stepSolved(seconds: number) {
@@ -599,21 +646,12 @@ export class CubeController {
     };
   }
 
-  /** Follow the pointer whichever way up the cube is, but drift around its own middle */
+  /** Follow the pointer whichever way up the cube is */
   private orbit({ x, y }: Vector2) {
-    const up = this.isIdle ? this.getUpright() : axisVector(1);
     this.orientation
-      .premultiply(new Quaternion().setFromAxisAngle(up, x))
+      .premultiply(new Quaternion().setFromAxisAngle(axisVector(1), x))
       .premultiply(new Quaternion().setFromAxisAngle(axisVector(0), y))
       .normalize();
-  }
-
-  /** Where the cube's most vertical axis points */
-  private getUpright() {
-    const [up] = ([0, 1, 2] as const)
-      .map((axis) => axisVector(axis).applyQuaternion(this.orientation))
-      .sort((a, b) => Math.abs(b.y) - Math.abs(a.y));
-    return up.y < 0 ? up.negate() : up;
   }
 
   private pick(pointer: Vector2): Hit | null {

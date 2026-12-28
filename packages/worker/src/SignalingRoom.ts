@@ -1,6 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 
+import { isSolved, MIN_SOLVE_TURNS } from "../../../apps/web/src/components/RubiksCube/cube";
 import { isAfter, MAX_CLOCK_JUMP, type Order } from "../../../apps/web/src/components/RubiksCube/cube-log";
+import { isLeftView, type LeftView } from "../../../apps/web/src/components/RubiksCube/messages";
 import { getTwist, isState, untwist } from "../../../apps/web/src/components/RubiksCube/twist";
 
 interface IceCandidate {
@@ -29,6 +31,16 @@ interface SaveMessage {
   data?: unknown;
   clock?: unknown;
   by?: unknown;
+  view?: unknown;
+  /** How many turns they've made since they last said */
+  turns?: unknown;
+}
+
+interface Counts {
+  turns: number;
+  /** Times it's gone from scrambled to solved */
+  solves: number;
+  turnsSinceSolved: number;
 }
 
 /** A cube, and the last turn it has */
@@ -37,6 +49,8 @@ interface Saved extends Order {
 }
 
 const MAX_NAME_LENGTH = 64;
+/** More than anyone could make between saves, even after losing their connection for a while */
+const MAX_NEW_TURNS = 1000;
 /** How often to store what peers save, in case this restarts */
 const STORE_DELAY_MS = 5000;
 /** How long a twisted corner stays before we twist it back */
@@ -50,6 +64,9 @@ const TURN_TTL_SECONDS = 24 * 60 * 60;
 export class SignalingRoom extends DurableObject<Env> {
   private sessions: Map<string, { ws: WebSocket; peerId: string }> = new Map();
   private saved: Saved | undefined;
+  private view: LeftView | undefined;
+  /** Whatever's there when we start counting has been scrambled, unless it's solved */
+  private counts: Counts = { turns: 0, solves: 0, turnsSinceSolved: MIN_SOLVE_TURNS };
   private storeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -60,6 +77,10 @@ export class SignalingRoom extends DurableObject<Env> {
       const saved = typeof stored === "string" ? { state: stored, clock: 0, by: "" } : stored;
       if (!saved || !isState(saved.state)) return;
       this.saved = saved;
+      this.view = await ctx.storage.get<LeftView>("view");
+      const counts = await ctx.storage.get<Counts>("counts");
+      if (counts) this.counts = counts;
+      else if (isSolved(saved.state)) this.counts.turnsSinceSolved = 0;
       if (getTwist(saved.state) !== 0 && (await ctx.storage.getAlarm()) === null) {
         await ctx.storage.setAlarm(Date.now() + TWIST_MS);
       }
@@ -75,7 +96,9 @@ export class SignalingRoom extends DurableObject<Env> {
   async alarm(): Promise<void> {
     if (!this.saved || getTwist(this.saved.state) === 0) return;
     this.saved = { state: untwist(this.saved.state), clock: this.saved.clock + 1, by: "" };
-    await this.ctx.storage.put("saved", this.saved);
+    // That wasn't anyone solving it
+    if (isSolved(this.saved.state)) this.counts.turnsSinceSolved = 0;
+    await this.ctx.storage.put({ saved: this.saved, counts: this.counts });
     this.broadcast(this.getSavedMessage());
   }
 
@@ -129,7 +152,7 @@ export class SignalingRoom extends DurableObject<Env> {
     });
 
     // Send welcome message
-    const welcomeMsg = { peerId, peers: existingPeers, iceServers, ...this.getSavedMessage(), type: "welcome", time: Date.now() };
+    const welcomeMsg = { peerId, peers: existingPeers, iceServers, ...this.getSavedMessage(), counts: this.getCounts(), type: "welcome", time: Date.now() };
     server.send(JSON.stringify(welcomeMsg));
 
     // Notify existing peers
@@ -142,24 +165,71 @@ export class SignalingRoom extends DurableObject<Env> {
   private getSavedMessage() {
     if (!this.saved) return { type: "saved" };
     const { state, clock, by } = this.saved;
-    return { type: "saved", saved: state, savedOrder: { clock, by } };
+    return { type: "saved", saved: state, savedOrder: { clock, by }, savedView: this.view };
+  }
+
+  private getCounts() {
+    const { turns, solves } = this.counts;
+    return { turns, solves };
   }
 
   private store(): void {
     if (this.storeTimer) clearTimeout(this.storeTimer);
     this.storeTimer = undefined;
-    if (this.saved) void this.ctx.storage.put("saved", this.saved);
+    if (!this.saved) return;
+    const { saved, counts, view } = this;
+    void this.ctx.storage.put({ saved, counts, ...(view && { view }) });
   }
 
   private storeIfEmpty(): void {
     if (this.sessions.size === 0) this.store();
   }
 
-  /** Keep a cube, unless we have a newer one */
-  private save(fromPeerId: string, { data, clock, by }: SaveMessage): void {
-    if (typeof clock !== "number" || !Number.isSafeInteger(clock) || clock < 0) return;
+  /** Whether a clock's anywhere near one we could have got to */
+  private isPlausible(clock: number): boolean {
+    const latest = Math.max(this.saved?.clock ?? 0, this.view?.clock ?? 0);
+    return clock >= 0 && clock <= latest + MAX_CLOCK_JUMP;
+  }
+
+  private saveView(view: unknown): void {
+    if (!isLeftView(view) || view.by.length > MAX_NAME_LENGTH || !this.isPlausible(view.clock)) return;
+    if (this.view && !isAfter(view, this.view)) return;
+    const { clock, by, at } = view;
+    const [x, y, z, w] = view.view;
+    this.view = { view: [x, y, z, w], at: Math.min(at ?? Infinity, Date.now()), clock, by };
+    this.storeSoon();
+  }
+
+  private count(turns: unknown): void {
+    if (typeof turns !== "number" || !Number.isInteger(turns) || turns <= 0) return;
+    const added = Math.min(turns, MAX_NEW_TURNS);
+    this.counts.turns += added;
+    this.counts.turnsSinceSolved += added;
+    this.storeSoon();
+  }
+
+  private storeSoon(): void {
+    this.storeTimer ??= setTimeout(() => this.store(), STORE_DELAY_MS);
+  }
+
+  /** Keep a cube and which way up it is, unless we have newer ones */
+  private save(fromPeerId: string, message: SaveMessage): void {
+    const before = this.getCounts();
+    if (isState(message.data)) {
+      this.count(message.turns);
+      this.saveView(message.view);
+    }
+    this.saveState(fromPeerId, message);
+    const { turns, solves } = this.counts;
+    if (turns !== before.turns || solves !== before.solves) {
+      this.broadcast({ type: "counts", counts: this.getCounts() });
+    }
+  }
+
+  private saveState(fromPeerId: string, { data, clock, by }: SaveMessage): void {
+    if (typeof clock !== "number" || !Number.isSafeInteger(clock) || !this.isPlausible(clock)) return;
     if (typeof by !== "string" || by.length > MAX_NAME_LENGTH) return;
-    if (clock > (this.saved?.clock ?? 0) + MAX_CLOCK_JUMP || !isState(data)) return;
+    if (!isState(data)) return;
 
     const next = { state: data, clock, by };
     if (this.saved && !isAfter(next, this.saved)) {
@@ -170,7 +240,12 @@ export class SignalingRoom extends DurableObject<Env> {
     const wasTwisted = this.saved !== undefined && getTwist(this.saved.state) !== 0;
     const isTwisted = getTwist(data) !== 0;
     this.saved = next;
-    this.storeTimer ??= setTimeout(() => this.store(), STORE_DELAY_MS);
+    this.storeSoon();
+
+    if (isSolved(data)) {
+      if (this.counts.turnsSinceSolved >= MIN_SOLVE_TURNS) this.counts.solves++;
+      this.counts.turnsSinceSolved = 0;
+    }
 
     if (isTwisted && !wasTwisted) {
       this.store();

@@ -1,5 +1,6 @@
 import { BAY_AREA_LABS_URL, GITHUB_URL, LINKEDIN_URL } from "@/misc/links";
 
+import { CubeCounts } from "./CubeCounts";
 import photo from "./james.webp";
 import { getEmail } from "./util/misc";
 
@@ -24,7 +25,8 @@ export const Home = () => (
         Email
       </a>
     </p>
+    <CubeCounts />
     {/* Takes up whatever's left of the page */}
-    <div data-cube-gap className="-mx-5 -mb-16 h-[max(320px,calc(100svh-344px))] md:hidden" />
+    <div data-cube-gap className="-mx-5 -mb-16 h-[max(320px,calc(100svh-388px))] md:hidden" />
   </div>
 );

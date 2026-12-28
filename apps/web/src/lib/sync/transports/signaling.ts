@@ -59,6 +59,23 @@ export interface SavedState {
   saved?: string;
   /** The last turn it has */
   savedOrder?: { clock: number; by: string };
+  /** Which way up it was left, for whoever reads it to check */
+  savedView?: unknown;
+}
+
+/** Totals for everyone who's ever been in this room */
+export interface RoomCounts {
+  turns: number;
+  solves: number;
+}
+
+export interface SaveData {
+  data: string;
+  clock: number;
+  by: string;
+  view?: unknown;
+  /** How many turns we've made since the last save that was sent */
+  turns: number;
 }
 
 /** Signaling messages from server */
@@ -67,6 +84,7 @@ interface WelcomeMessage extends SavedState {
   peerId: string;
   peers: string[];
   time: number;
+  counts?: RoomCounts;
   iceServers?: RTCIceServer[];
 }
 
@@ -86,7 +104,12 @@ interface SavedMessage extends SavedState {
   type: "saved";
 }
 
-type ServerMessage = WelcomeMessage | SavedMessage | PeerEventMessage | SignalMessage;
+interface CountsMessage {
+  type: "counts";
+  counts: RoomCounts;
+}
+
+type ServerMessage = WelcomeMessage | CountsMessage | SavedMessage | PeerEventMessage | SignalMessage;
 
 export interface SignalingTransportOptions {
   /** Room to join (default: SYNC_ROOM_ID) */
@@ -128,6 +151,7 @@ export class SignalingTransport implements ITransport {
   onWelcome: ((welcome: WelcomeMessage) => void) | null = null;
   /** The server has something newer than we do */
   onSaved: ((saved: SavedState) => void) | null = null;
+  onCounts: ((counts: RoomCounts) => void) | null = null;
 
   constructor(options: SignalingTransportOptions = {}) {
     this.options = {
@@ -241,10 +265,13 @@ export class SignalingTransport implements ITransport {
       setServerTime(msg.time, this.connectingSince);
       this.setState("connected");
       this.onWelcome?.(msg);
+      if (msg.counts) this.onCounts?.(msg.counts);
       for (const remotePeerId of peers) this.addPeer(remotePeerId);
       resolveConnect?.();
     } else if (msg.type === "saved") {
       this.onSaved?.(msg);
+    } else if (msg.type === "counts") {
+      this.onCounts?.(msg.counts);
     } else if (msg.type === "peer-joined") {
       this.addPeer(msg.peerId);
     } else if (msg.type === "peer-left") {
@@ -413,11 +440,11 @@ export class SignalingTransport implements ITransport {
     await Promise.all(candidates.map((c) => rtc.addIceCandidate(c)));
   }
 
-  /** Keep this for whoever joins once everyone has left */
-  save(data: string, order: { clock: number; by: string }): void {
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ type: "save", data, ...order }));
-    }
+  /** Keep this for whoever joins once everyone has left. Returns whether it could be sent */
+  save(data: SaveData): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify({ type: "save", ...data }));
+    return true;
   }
 
   private sendSignal(

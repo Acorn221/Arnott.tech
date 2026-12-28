@@ -5,6 +5,7 @@ import {
   applyMove,
   CUBIES,
   isSolved,
+  MIN_SOLVE_TURNS,
   type Move,
   scramble,
   SOLVED,
@@ -12,13 +13,13 @@ import {
   type Vec,
 } from "../cube";
 import { CubeLog, type Turn } from "../cube-log";
-import { CELEBRATE_EVERY_MS, CubeController, MIN_SOLVE_TURNS } from "../CubeController";
+import { CELEBRATE_EVERY_MS, CubeController } from "../CubeController";
 import { placeSpring, SPRING } from "../hardware";
 import { decode, encode, type View } from "../messages";
 import { createCoreMesh, createDistance, createPieceMesh, getCoreDistance, PIECES } from "../piece-mesh";
 import { type Mode, PiecePose } from "../piece-pose";
 import { getTwist, isState, twistCorner, untwist } from "../twist";
-import { getHome } from "../worlds";
+import { getHome, getUp } from "../worlds";
 
 const run = (state: string, moves: Move[]) => moves.reduce(applyMove, state);
 const R: Move = { axis: 0, layer: 1, turns: -1 };
@@ -263,7 +264,7 @@ describe("CubeController", () => {
     camera.updateMatrixWorld();
     const moves: Move[] = [];
     const cube = new CubeController(SOLVED, camera, () => new DOMRect(0, 0, 400, 400));
-    cube.orientation.identity();
+    cube.setView([0, 0, 0, 1], 0);
     cube.onMove = (move) => moves.push(move);
     cube.setState(SOLVED);
     const drag = (from: [number, number], to: [number, number], ms: number, rest = 0) => {
@@ -564,10 +565,23 @@ describe("worlds inside", () => {
     expect(undoTurn()).toBe(true);
   });
 
+  it("fit together the same way, whichever way the middles have been turned", () => {
+    const whole = (axis: 0 | 1 | 2) => ([-1, 0, 1] as const).map((layer): Move => ({ axis, layer, turns: 1 }));
+    const normal = (state: string, color: string) => new Vector3(...STICKERS[state.indexOf(color)].normal);
+    for (const moves of [[], whole(0), whole(1), whole(2), [...whole(0), ...whole(1)], [...whole(2), ...whole(2)]]) {
+      const state = run(SOLVED, moves);
+      expect(isSolved(state)).toBe(true);
+      for (const color of "RGOB") expect(getUp(state, color)).toEqual(normal(state, "W"));
+      expect(getUp(state, "W")).toEqual(normal(state, "B"));
+      expect(getUp(state, "Y")).toEqual(normal(state, "G"));
+    }
+  });
+
   it("have a window for every part of each face", () => {
     for (let face = 0; face < 6; face++) {
+      const up = getUp(SOLVED, SOLVED[face * 9]);
       const homes = STICKERS.slice(face * 9, face * 9 + 9).map((sticker) => {
-        const [x, y] = getHome(sticker, new Vector3());
+        const [x, y] = getHome(sticker, up, new Vector3());
         return `${x + 0},${y + 0}`;
       });
       expect(new Set(homes).size).toBe(9);
@@ -644,9 +658,11 @@ describe("PiecePose", () => {
     pose.mode = mode;
     pose.page = { width: 1440, height: 900 };
     let isMoving = true;
+    let now = 0;
     const run = (seconds: number) => {
       for (let t = 0; t < seconds; t += 1 / 60) {
-        isMoving = pose.step(cube, cube.orientation, 0, false, 1 / 60);
+        now += 1000 / 60;
+        isMoving = pose.step(cube, cube.orientation, 0, false, 1 / 60, now);
       }
       return isMoving;
     };

@@ -72,6 +72,9 @@ export const applyMove = (state: string, { axis, layer, turns }: Move) => {
   return next.join("");
 };
 
+/** Fewer than any real solve, but enough to rule out undoing a turn or stealing the last one */
+export const MIN_SOLVE_TURNS = 15;
+
 /** Each face is one colour, whichever way up the cube is */
 export const isSolved = (state: string) => /^(?:(.)\1{8}){6}$/.test(state);
 

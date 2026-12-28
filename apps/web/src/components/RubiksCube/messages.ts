@@ -1,5 +1,5 @@
 import type { Axis, Layer, Move } from "./cube";
-import type { CubeSnapshot, Turn } from "./cube-log";
+import type { CubeSnapshot, Order, Turn } from "./cube-log";
 import { isState } from "./twist";
 
 /** More than anyone ever sends, as going through them all takes a while */
@@ -14,12 +14,19 @@ export interface LayerDrag {
 /** Which way up everyone's looking at the cube */
 export type View = [x: number, y: number, z: number, w: number];
 
+/** How someone left it, and when, as it drifts around from there */
+export interface LeftView extends Order {
+  view: View;
+  /** Tabs from before it drifted the same for everyone don't say */
+  at?: number;
+}
+
 export type CubeMessage =
   | { type: "snapshot"; snapshot: CubeSnapshot }
   | { type: "turn"; session: string; turn: Turn }
   | { type: "drag"; drag: LayerDrag }
   | { type: "release" }
-  | { type: "view"; view: View; clock: number; by: string };
+  | ({ type: "view" } & LeftView);
 
 type Unknown<T> = { [K in keyof T]?: unknown } | null | undefined;
 
@@ -57,6 +64,18 @@ const isSnapshot = (value: unknown): value is CubeSnapshot => {
   );
 };
 
+export const isLeftView = (value: unknown): value is LeftView => {
+  const { view, at } = (value ?? {}) as Record<string, unknown>;
+  return (
+    isOrder(value) &&
+    (at === undefined || isNumber(at)) &&
+    Array.isArray(view) &&
+    view.length === 4 &&
+    view.every(isNumber) &&
+    Math.abs(Math.hypot(...view) - 1) < 0.01
+  );
+};
+
 const isMessage = (value: unknown): value is CubeMessage => {
   const message = value as Record<string, unknown> | null;
   switch (message?.type) {
@@ -66,16 +85,8 @@ const isMessage = (value: unknown): value is CubeMessage => {
       return typeof message.session === "string" && isTurn(message.turn);
     case "drag":
       return isLayer(message.drag) && isNumber((message.drag as LayerDrag).angle);
-    case "view": {
-      const { view } = message;
-      return (
-        isOrder(message) &&
-        Array.isArray(view) &&
-        view.length === 4 &&
-        view.every(isNumber) &&
-        Math.abs(Math.hypot(...view) - 1) < 0.01
-      );
-    }
+    case "view":
+      return isLeftView(message);
     default:
       return message?.type === "release";
   }

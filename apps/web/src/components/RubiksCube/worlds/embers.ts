@@ -12,6 +12,8 @@ import {
   type Vector3,
 } from "three";
 
+import { random } from "../piece-pose";
+
 /** Glowing specks that fly out through the windows */
 export interface Embers {
   color: string;
@@ -75,7 +77,7 @@ export const createEmbers = (
   geometry.setAttribute("position", new BufferAttribute(new Float32Array(COUNT * 3), 3));
   geometry.setAttribute(
     "seed",
-    new BufferAttribute(Float32Array.from({ length: COUNT * 4 }, Math.random), 4),
+    new BufferAttribute(Float32Array.from({ length: COUNT * 4 }, (_, i) => random(i, 31)), 4),
   );
   const material = new ShaderMaterial({
     uniforms: {
