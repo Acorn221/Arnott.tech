@@ -14,7 +14,7 @@ import {
 } from "../cube";
 import { CubeLog, type Turn } from "../cube-log";
 import { CELEBRATE_EVERY_MS, CubeController } from "../CubeController";
-import { placeSpring, SPRING } from "../hardware";
+import { CENTERS, placeSpring, SPRING } from "../hardware";
 import { decode, encode, type View } from "../messages";
 import { createCoreMesh, createDistance, createPieceMesh, getCoreDistance, PIECES } from "../piece-mesh";
 import { type Mode, PiecePose } from "../piece-pose";
@@ -650,31 +650,31 @@ describe("pieces", () => {
   });
 });
 
-describe("PiecePose", () => {
-  const setup = (mode: Mode) => {
-    const cube = new CubeController(SOLVED, new PerspectiveCamera(), () => new DOMRect());
-    cube.setState(SOLVED);
-    const pose = new PiecePose();
-    pose.mode = mode;
-    pose.page = { width: 1440, height: 900 };
-    let isMoving = true;
-    let now = 0;
-    const run = (seconds: number) => {
-      for (let t = 0; t < seconds; t += 1 / 60) {
-        now += 1000 / 60;
-        isMoving = pose.step(cube, cube.orientation, 0, false, 1 / 60, now);
-      }
-      return isMoving;
-    };
-    const getPosition = (i: number) =>
-      new Vector3(...cube.pieces[i].position)
-        .applyMatrix4(pose.getMatrix(i) ?? new Matrix4())
-        .applyQuaternion(cube.orientation);
-    return { cube, pose, run, getPosition };
+const setupPose = (mode: Mode) => {
+  const cube = new CubeController(SOLVED, new PerspectiveCamera(), () => new DOMRect());
+  cube.setState(SOLVED);
+  const pose = new PiecePose();
+  pose.mode = mode;
+  pose.page = { width: 1440, height: 900 };
+  let isMoving = true;
+  let now = 0;
+  const run = (seconds: number) => {
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      now += 1000 / 60;
+      isMoving = pose.step(cube, cube.orientation, 0, false, 1 / 60, now);
+    }
+    return isMoving;
   };
+  const getPosition = (i: number) =>
+    new Vector3(...cube.pieces[i].position)
+      .applyMatrix4(pose.getMatrix(i) ?? new Matrix4())
+      .applyQuaternion(cube.orientation);
+  return { cube, pose, run, getPosition };
+};
 
+describe("PiecePose", () => {
   it("comes together when reached for, stops, then comes apart again", () => {
-    const { pose, run } = setup("home");
+    const { pose, run } = setupPose("home");
     run(3);
     expect(pose.isWhole).toBe(false);
     expect(pose.canOpenWorlds).toBe(false);
@@ -688,7 +688,7 @@ describe("PiecePose", () => {
   });
 
   it("comes together for someone else's turn, and only then shows it", () => {
-    const { cube, pose, run } = setup("home");
+    const { cube, pose, run } = setupPose("home");
     run(3);
     const frames = (seconds: number) => {
       for (let t = 0; t < seconds; t += 1 / 60) {
@@ -710,7 +710,7 @@ describe("PiecePose", () => {
   });
 
   it("stays together while someone else holds a layer or turns the whole cube", () => {
-    const { cube } = setup("home");
+    const { cube } = setupPose("home");
     expect(cube.isInUse).toBe(false);
     cube.follow({ axis: 0, layer: 1, angle: 0.3 }, "them");
     for (let i = 0; i < 600; i++) cube.step(1 / 60);
@@ -724,7 +724,7 @@ describe("PiecePose", () => {
   });
 
   it("waits for the worlds to close before moving any pieces", () => {
-      const { cube, pose, run } = setup("home");
+      const { cube, pose, run } = setupPose("home");
       pose.isNear = true;
       run(3);
       pose.isNear = false;
@@ -735,7 +735,7 @@ describe("PiecePose", () => {
   });
 
   it("switches between neatly exploded and drifting by itself", () => {
-    const { pose, run, cube } = setup("home");
+    const { pose, run, cube } = setupPose("home");
     const getTilt = () => {
       const turns = cube.pieces.map((_, i) => new Quaternion().setFromRotationMatrix(pose.getMatrix(i)!));
       return Math.max(...turns.map((turn) => turn.angleTo(new Quaternion())));
@@ -749,7 +749,7 @@ describe("PiecePose", () => {
   });
 
   it("doesn't jump when a turn finishes while it's apart", () => {
-    const { cube, run, getPosition } = setup("home");
+    const { cube, run, getPosition } = setupPose("home");
     run(4);
     const top = cube.pieces.findIndex(({ position }) => position.join() === "1,1,1");
     const before = getPosition(top);
@@ -764,7 +764,7 @@ describe("PiecePose", () => {
   });
 
   it("comes together and stays that way on pages with more words", () => {
-    const { pose, run } = setup("home");
+    const { pose, run } = setupPose("home");
     run(3);
     pose.mode = "whole";
     expect(run(3)).toBe(false);
@@ -773,7 +773,7 @@ describe("PiecePose", () => {
   });
 
   it("arrives and leaves in one piece on pages with more words", () => {
-    const { pose, run } = setup("whole");
+    const { pose, run } = setupPose("whole");
     run(1 / 60);
     expect(pose.isWhole).toBe(true);
     pose.mode = "away";
@@ -785,7 +785,7 @@ describe("PiecePose", () => {
   });
 
   it("flies off the page, and then stops", () => {
-    const { cube, pose, run, getPosition } = setup("home");
+    const { cube, pose, run, getPosition } = setupPose("home");
     run(3);
     pose.mode = "away";
     expect(run(5)).toBe(false);
@@ -795,17 +795,43 @@ describe("PiecePose", () => {
 });
 
 describe("placeSpring", () => {
-  it("reaches from the core to its center, wherever that's gone", () => {
+  it("reaches from the core to its center, at the angle of its screw", () => {
     const side = new Vector3(1, 0, 0);
     const end = new Vector3(1.9, 0.1, -0.05);
-    const { matrix, stretch } = placeSpring(side, end);
-    const start = new Vector3(0, SPRING.start, 0).applyMatrix4(matrix);
-    expect(start.distanceTo(new Vector3(SPRING.start, 0, 0))).toBeCloseTo(0);
-    expect(new Vector3(0, SPRING.end + stretch, 0).applyMatrix4(matrix).distanceTo(end)).toBeCloseTo(0);
+    const along = new Vector3(1, 0.2, -0.1).normalize();
+    const { matrix, reach, lean } = placeSpring(side, end, along);
+    expect(new Vector3(0, 1, 0).applyMatrix4(matrix).distanceTo(side)).toBeCloseTo(0);
+    expect(reach.clone().applyMatrix4(matrix).distanceTo(end)).toBeCloseTo(0);
+    const leaning = new Vector3(lean.x, 1, lean.y).normalize().applyMatrix4(matrix);
+    expect(leaning.distanceTo(along)).toBeCloseTo(0);
   });
 
-  it("isn't stretched while the cube's together", () => {
+  it("isn't stretched or bent while the cube's together", () => {
     const side = new Vector3(0, 0, -1);
-    expect(placeSpring(side, side.clone().multiplyScalar(SPRING.end)).stretch).toBeCloseTo(0);
+    const { reach, lean } = placeSpring(side, side.clone().multiplyScalar(SPRING.end), side);
+    expect(reach.distanceTo(new Vector3(0, SPRING.end, 0))).toBeCloseTo(0);
+    expect(lean.length()).toBeCloseTo(0);
+  });
+
+  it("only has to bend gently while the pieces drift around", () => {
+    const { cube, pose, run } = setupPose("home");
+    run(5);
+    let furthest = 0;
+    for (let t = 0; t < 60; t += 0.25) {
+      run(0.25);
+      for (const i of CENTERS) {
+        const side = new Vector3(...cube.pieces[i].position);
+        const matrix = pose.getMatrix(i);
+        if (!matrix) continue;
+        const end = side.clone().multiplyScalar(SPRING.end).applyMatrix4(matrix);
+        const { reach, lean } = placeSpring(side, end, side.clone().transformDirection(matrix));
+        // Where the screw starts, compared with a steady curve from the post
+        const tip = reach.y - 0.74;
+        const across = new Vector2(reach.x, reach.z).addScaledVector(lean, -0.74);
+        expect(tip).toBeGreaterThan(SPRING.start + 0.1);
+        furthest = Math.max(furthest, across.addScaledVector(lean, (SPRING.start - tip) / 2).length());
+      }
+    }
+    expect(furthest).toBeLessThan(0.04);
   });
 });

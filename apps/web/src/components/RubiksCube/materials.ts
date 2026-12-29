@@ -2,6 +2,7 @@ import {
   DataTexture,
   LinearFilter,
   LinearMipmapLinearFilter,
+  MeshDepthMaterial,
   MeshPhysicalMaterial,
   RepeatWrapping,
   type Texture,
@@ -9,6 +10,7 @@ import {
 } from "three";
 
 import { TILE_CORNER, TILE_HALF } from "./geometry";
+import { SPRING_BEND } from "./hardware";
 import { MAGNET } from "./piece-mesh";
 import { SIZE } from "./surface";
 
@@ -49,6 +51,13 @@ const inject = (
 ) => {
   const include = `#include <${after}>`;
   shader[stage] = shader[stage].replace(include, `${include}\n${code}`);
+};
+
+/** Bends with its spring, so its shadow does too */
+export const SPRING_SHADOW = new MeshDepthMaterial();
+SPRING_SHADOW.onBeforeCompile = (shader) => {
+  inject(shader, "vertexShader", "common", SPRING_BEND);
+  inject(shader, "vertexShader", "begin_vertex", "transformed = bendSpring(transformed);");
 };
 
 /** Shared by both: the piece's own axes, so details stay put as it moves */
@@ -285,6 +294,14 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>, studio: Textur
     inject(shader, "fragmentShader", "dithering_fragment", GRAIN);
   };
 
+  const spring = steel.clone();
+  spring.onBeforeCompile = (shader, gl) => {
+    steel.onBeforeCompile(shader, gl);
+    inject(shader, "vertexShader", "common", SPRING_BEND);
+    inject(shader, "vertexShader", "beginnormal_vertex", "objectNormal = bendSpringNormal(objectNormal);");
+    inject(shader, "vertexShader", "begin_vertex", "transformed = bendSpring(transformed);");
+  };
+
   /** Magnets are plated in nickel, which is shinier and a little warmer */
   const nickel = new MeshPhysicalMaterial({ envMap: studio, envMapIntensity: 0.8, color: "#b9b4ab", metalness: 1, roughness: 0.17 });
   nickel.onBeforeCompile = (shader) => {
@@ -306,5 +323,5 @@ export const createMaterials = (surface: Uint8Array<ArrayBuffer>, studio: Textur
     inject(shader, "fragmentShader", "aomap_fragment", OCCLUDE);
     inject(shader, "fragmentShader", "dithering_fragment", GRAIN);
   };
-  return { tile, plastic, core, steel, nickel, exposure, rim };
+  return { tile, plastic, core, steel, spring, nickel, exposure, rim };
 };

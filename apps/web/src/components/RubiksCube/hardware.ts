@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, Float32BufferAttribute, LatheGeometry, MathUtils, Matrix4, Quaternion, TubeGeometry, Vector2, Vector3 } from "three";
+import { CatmullRomCurve3, Float32BufferAttribute, InstancedBufferAttribute, LatheGeometry, MathUtils, Matrix4, Quaternion, TubeGeometry, Vector2, Vector3 } from "three";
 
 import { CUBIES } from "./cube";
 
@@ -47,22 +47,56 @@ const COIL = Array.from({ length: SPRING.coils * 24 + 1 }, (_, i) => {
   );
 });
 
-/** Morphs to one unit longer, which opens up the coils without thickening the wire */
+/** `coil` is how much of any stretch each point moves by, from 0 to 1, and how far up its coil is */
 export const createSpringGeometry = () => {
   const segments = 360;
   const sides = 12;
   const curve = new CatmullRomCurve3(COIL);
   const geometry = new TubeGeometry(curve, segments, SPRING.wire, sides);
   const { count } = geometry.getAttribute("position");
-  const longer = new Float32Array(count * 3);
+  const coil = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) {
     const { y } = curve.getPointAt(Math.floor(i / (sides + 1)) / segments);
-    longer[i * 3 + 1] = MathUtils.clamp((y - STRETCHY.start) / STRETCHY.length, 0, 1);
+    coil[i * 2] = MathUtils.clamp((y - STRETCHY.start) / STRETCHY.length, 0, 1);
+    coil[i * 2 + 1] = y;
   }
-  geometry.morphAttributes.position = [new Float32BufferAttribute(longer, 3)];
-  geometry.morphTargetsRelative = true;
+  geometry.setAttribute("coil", new Float32BufferAttribute(coil, 2));
+  geometry.setAttribute("reach", new InstancedBufferAttribute(new Float32Array(CENTERS.length * 3), 3));
+  geometry.setAttribute("lean", new InstancedBufferAttribute(new Float32Array(CENTERS.length * 2), 2));
   return geometry;
 };
+
+/**
+ * Stretches a spring out to `reach`, arriving at the angle of the screw it's wrapped around.
+ * It's straight for as long as the screw is, and only bends in the gap before that.
+ */
+export const SPRING_BEND = `
+  attribute vec2 coil;
+  attribute vec3 reach;
+  attribute vec2 lean;
+  /** Sideways in xy, and how steeply that's changing in zw */
+  vec4 getBend() {
+    float start = ${STRETCHY.start.toFixed(4)};
+    float at = coil.y + (reach.y - ${SPRING.end.toFixed(4)}) * coil.x;
+    float screw = max(reach.y - ${(SPRING.end - SCREW.start).toFixed(4)}, start + 0.1);
+    if (at >= screw) return vec4(reach.xz + lean * (at - reach.y), lean);
+    float gap = screw - start;
+    float t = clamp((at - start) / gap, 0.0, 1.0);
+    vec2 side = reach.xz + lean * (screw - reach.y);
+    return vec4(
+      side * t * t * (3.0 - 2.0 * t) + lean * gap * t * t * (t - 1.0),
+      side * 6.0 * t * (1.0 - t) / gap + lean * t * (3.0 * t - 2.0)
+    );
+  }
+  vec3 bendSpring(vec3 p) {
+    vec4 bend = getBend();
+    float stretch = (reach.y - ${SPRING.end.toFixed(4)}) * coil.x;
+    return vec3(p.x + bend.x, p.y + stretch - dot(bend.zw, p.xz), p.z + bend.y);
+  }
+  vec3 bendSpringNormal(vec3 n) {
+    vec4 bend = getBend();
+    return normalize(vec3(n.x + bend.z * n.y, n.y, n.z + bend.w * n.y));
+  }`;
 
 /** A plated disc, facing up and down, with the rounded edges they all have */
 export const createMagnetGeometry = (radius: number) => {
@@ -95,13 +129,17 @@ export const SCREW_MATRICES = CENTERS.map((piece, i) =>
 
 /**
  * Runs a spring from the end of a post on the core to the inside of its center.
- * `side` is which way the post points.
+ * `side` is which way the post points, and `along` is which way the center's screw does.
  */
-export const placeSpring = (side: Vector3, end: Vector3) => {
-  const start = side.clone().multiplyScalar(SPRING.start);
-  const along = end.clone().sub(start);
-  const stretch = along.length() - (SPRING.end - SPRING.start);
-  const turn = new Quaternion().setFromUnitVectors(UP, along.normalize());
-  const origin = start.addScaledVector(along, -SPRING.start);
-  return { matrix: new Matrix4().compose(origin, turn, new Vector3(1, 1, 1)), stretch };
+export const placeSpring = (side: Vector3, end: Vector3, along: Vector3) => {
+  const turn = new Quaternion().setFromUnitVectors(UP, side);
+  const back = turn.clone().invert();
+  const { x, y, z } = along.clone().applyQuaternion(back);
+  // Never so far over that it'd fold up
+  const up = Math.max(y, 0.3);
+  return {
+    matrix: new Matrix4().makeRotationFromQuaternion(turn),
+    reach: end.clone().applyQuaternion(back),
+    lean: new Vector2(x / up, z / up),
+  };
 };

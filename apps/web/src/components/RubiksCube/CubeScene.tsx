@@ -9,7 +9,6 @@ import {
   InstancedBufferAttribute,
   type InstancedMesh,
   Matrix4,
-  Mesh,
   MeshBasicMaterial,
   Quaternion,
   Vector2,
@@ -30,7 +29,7 @@ import {
   SCREW_MATRICES,
   SPRING,
 } from "./hardware";
-import { createMaterials, surfacePixels } from "./materials";
+import { createMaterials, SPRING_SHADOW, surfacePixels } from "./materials";
 import { MAGNET } from "./piece-mesh";
 import type { PiecePose } from "./piece-pose";
 import { cubeShapes, MAGNETS, type Part, PIECE_PARTS } from "./pieces";
@@ -80,8 +79,6 @@ const MAX_FRAME_SECONDS = 1 / 30;
 const RIM = 0.12;
 /** Drawn to the lamps, but not the page */
 const SHADOW_ONLY = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-/** Only here to pass on how far each spring is stretched */
-const stretched = new Mesh();
 
 const wobble = (i: number, salt: number) => {
   const n = Math.sin((i + 1) * 12.9898 + salt * 78.233) * 43758.5453;
@@ -354,7 +351,7 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
   const surface = use(surfacePixels);
   const studio = useMemo(() => createStudio(gl), [gl]);
   useEffect(() => () => studio.dispose(), [studio]);
-  const { tile, plastic, core: corePlastic, steel, nickel, exposure, rim } = useMemo(
+  const { tile, plastic, core: corePlastic, steel, spring, nickel, exposure, rim } = useMemo(
     () => createMaterials(surface, studio.texture),
     [surface, studio],
   );
@@ -502,9 +499,11 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
     }
   };
 
-  /** Screws stay in their centers, and springs stretch to reach them */
+  /** Screws stay in their centers, and springs stretch and bend to reach them */
   const moveHardware = (placed: Matrix4[]) => {
     if (!screws.current || !springs.current) return;
+    const reaches = springGeometry.getAttribute("reach");
+    const leans = springGeometry.getAttribute("lean");
     for (const [i, piece] of CENTERS.entries()) {
       screws.current.setMatrixAt(i, new Matrix4().multiplyMatrices(placed[piece], SCREW_MATRICES[i]));
 
@@ -513,19 +512,23 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
       const turn = controller.getTurn(position);
       if (turn) side.applyAxisAngle(AXES[turn.axis], turn.angle);
       const resting = side.clone().multiplyScalar(SPRING.end);
-      const end = new Vector3(...CUBIES[piece])
+      const letGo = pose.getLetGo(piece);
+      const outwards = new Vector3(...CUBIES[piece]);
+      const along = outwards.clone().transformDirection(placed[piece]).lerp(side, letGo);
+      const end = outwards
         .multiplyScalar(SPRING.end)
         .applyMatrix4(placed[piece])
         .sub(pose.core)
-        .lerp(resting, pose.getLetGo(piece));
-      const { matrix, stretch } = placeSpring(side, end);
+        .lerp(resting, letGo);
+      const { matrix, reach, lean } = placeSpring(side, end, along);
       springs.current.setMatrixAt(i, matrix);
-      stretched.morphTargetInfluences = [stretch];
-      springs.current.setMorphAt(i, stretched);
+      reaches.setXYZ(i, ...reach.toArray());
+      leans.setXY(i, lean.x, lean.y);
     }
     screws.current.instanceMatrix.needsUpdate = true;
     springs.current.instanceMatrix.needsUpdate = true;
-    if (springs.current.morphTexture) springs.current.morphTexture.needsUpdate = true;
+    reaches.needsUpdate = true;
+    leans.needsUpdate = true;
   };
 
   useFrame((_, delta) => {
@@ -721,7 +724,8 @@ export const CubeScene = ({ pose, isAway, onSolve }: CubeSceneProps) => {
           <instancedMesh args={[coreShape.shadow, SHADOW_ONLY, 1]} castShadow frustumCulled={false} />
           <instancedMesh
             ref={springs}
-            args={[springGeometry, steel, CENTERS.length]}
+            args={[springGeometry, spring, CENTERS.length]}
+            customDepthMaterial={SPRING_SHADOW}
             castShadow
             receiveShadow
             frustumCulled={false}

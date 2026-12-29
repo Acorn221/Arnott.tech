@@ -173,10 +173,8 @@ export class PiecePose {
 
     const breath = Math.sin(this.time * 0.7) * 0.05;
     const drift = (isCenter ? -0.14 : 0.04) + wobble(i, 12) * 0.2 + bob(47) * 0.05;
-    const position = center
-      .clone()
-      .multiplyScalar(SPREAD + MathUtils.lerp(breath, drift, looseness))
-      .applyQuaternion(view);
+    const distance = SPREAD + MathUtils.lerp(breath, drift, looseness);
+    const position = center.clone().multiplyScalar(distance).applyQuaternion(view);
 
     const amount = (isCenter ? 0.16 : 0.62) * looseness;
     const sway = 0.12 * looseness;
@@ -187,7 +185,7 @@ export class PiecePose {
     );
     // Around the piece's own axes, so it doesn't jump as a turn finishes
     const turn = view.clone().multiply(own).multiply(tumble).multiply(own.clone().invert());
-    return { position, turn };
+    return { position, turn, distance };
   }
 
   /** Returns whether there's more to come */
@@ -257,11 +255,20 @@ export class PiecePose {
         const [x, y, z] = axes.map((axis) => new Vector3(...axis));
         const own = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
         const floating = this.getFloating(i, center, view, own);
-        // Swings in on a slight curve instead of a straight line
-        const curve = Math.sin(piece.apart * Math.PI) * 0.14 * this.looseness;
-        const side = new Vector3(-at.y, at.x, 0).multiplyScalar(curve);
-        at.lerp(floating.position, piece.apart).add(side);
-        turn.slerp(floating.turn, smooth(piece.apart * 1.15));
+        if (KINDS[i] === 0) {
+          // Slides off the core before it leans over on its spring, which bends halfway along
+          turn.slerp(floating.turn, smooth(piece.apart * 2 - 1));
+          const distance = MathUtils.lerp(1, floating.distance, piece.apart);
+          const outwards = center.clone().applyQuaternion(view);
+          const leaning = center.clone().applyQuaternion(turn);
+          at.addScaledVector(outwards, distance / 2 - 1).addScaledVector(leaning, distance / 2);
+        } else {
+          // Swings in on a slight curve instead of a straight line
+          const curve = Math.sin(piece.apart * Math.PI) * 0.14 * this.looseness;
+          const side = new Vector3(-at.y, at.x, 0).multiplyScalar(curve);
+          at.lerp(floating.position, piece.apart).add(side);
+          turn.slerp(floating.turn, smooth(piece.apart * 1.15));
+        }
       }
       if (piece.away > 0) {
         const out = new Vector3(at.x + wobble(i, 25) * 0.8, at.y + wobble(i, 26) * 0.8, 0);
